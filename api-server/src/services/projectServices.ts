@@ -9,10 +9,10 @@ export async function getAllProjects(userId: string) {
     return await projectRepository.getAllProjectsFromUserId(db, userId);
 }
 
-export async function getProject(projectId: string) {
-    return await projectRepository.getProjectFromProjectId(db, projectId);
+export async function getProject(projectId: string, userId: string) {
+    return await projectRepository.getProjectFromProjectId(db, projectId, userId);
 }
 
-export async function deleteProject(projectId: string) {
-    return await projectRepository.deleteProject(db, projectId);
+export async function deleteProject(projectId: string, userId: string) {
+    return await projectRepository.deleteProject(db, projectId, userId);
 }

@@ -1,8 +1,8 @@
 import express from "express";
-import { Deployer } from "../controllers/frontendDeploymentController.js";
+import { startDeployment } from "../controllers/deploymentController.js";
 
 const router = express.Router();
 
-router.post("/", Deployer);
+router.post("/", startDeployment("static_site"));
 
 export default router;

@@ -1,4 +1,6 @@
 import { spawn, type SpawnOptions } from "node:child_process";
+import { realpathSync } from "node:fs";
+import path from "node:path";
 import dotenv from "dotenv";
 
 dotenv.config();
@@ -64,13 +66,22 @@ function requireEnv(name: string): string {
 
 async function init() {
   // TODO : Replace all these env vars with user input.
-  const PROJECT_ROOT = requireEnv("PROJECT_ROOT");
+  const PROJECT_ROOT = (process.env.PROJECT_ROOT || "").replace(/^\/+/, "");
   const PROJECT_ID = requireEnv("PROJECT_ID");
   const DEPLOYMENT_ID = requireEnv("DEPLOYMENT_ID");
   const BUILDKIT_HOST = requireEnv("BUILDKIT_HOST");
   // There are a lot of env vars not used here look into that as well.
 
-  const PROJECT_DIRECTORY = `/home/app/output/${PROJECT_ID}-${DEPLOYMENT_ID}${PROJECT_ROOT}`;
+  const checkout = realpathSync(`/home/app/output/${PROJECT_ID}-${DEPLOYMENT_ID}`);
+  const PROJECT_DIRECTORY = realpathSync(path.resolve(checkout, PROJECT_ROOT));
+  if (PROJECT_DIRECTORY !== checkout && !PROJECT_DIRECTORY.startsWith(`${checkout}${path.sep}`)) {
+    throw new Error("The build root must stay inside the repository");
+  }
+  const imageRepository = process.env.ECR_IMAGE_REPOSITORY || "801795967285.dkr.ecr.ap-south-1.amazonaws.com/cloudploy/user-images";
+  const registry = imageRepository.split("/")[0]!;
+  const railpackOptions = [];
+  if (process.env.BUILD_COMMAND) railpackOptions.push("--build-cmd", process.env.BUILD_COMMAND);
+  if (process.env.START_COMMAND) railpackOptions.push("--start-cmd", process.env.START_COMMAND);
 
   //spawn(command, [args], [options])
   //args are the arguments split like command + args is the overall commands that we want to run.
@@ -87,6 +98,7 @@ async function init() {
       "./railpack-plan.json",
       "--info-out",
       "./railpack-INFO.json",
+      ...railpackOptions,
       PROJECT_DIRECTORY,
     ],
     {},
@@ -97,9 +109,10 @@ async function init() {
 
   // Login into AWS before Buildkit so that it can push the image to ECR.
   await run(
-    "aws ecr get-login-password --region ap-south-1 | docker login --username AWS --password-stdin 801795967285.dkr.ecr.ap-south-1.amazonaws.com",
-    [],
-    { shell: true },
+    "bash",
+    ["-o", "pipefail", "-c", 'aws ecr get-login-password --region "$1" | docker login --username AWS --password-stdin "$2"',
+      "ecr-login", process.env.AWS_REGION || "ap-south-1", registry],
+    {},
   );
 
   // Run buildctl to access railpack frontend to contact with buildkit to utilize the railpack prepare outputs to build the image.
@@ -119,7 +132,7 @@ async function init() {
       `dockerfile=${process.cwd()}`,
       // Tell buildkit to directly push the image to ECR.
       "--output",
-      `type=image,name=801795967285.dkr.ecr.ap-south-1.amazonaws.com/cloudploy/user-images:${PROJECT_ID}-${DEPLOYMENT_ID},push=true`,
+      `type=image,name=${imageRepository}:${PROJECT_ID}-${DEPLOYMENT_ID},push=true`,
       "--progress",
       "plain",
     ],

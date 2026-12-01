@@ -1,9 +1,9 @@
 import express from "express";
-import { backendDeployemntStatusChecker, backendDeployer } from "../controllers/backendDeploymentController.js";
+import { getBackendDeploymentStatus, startDeployment } from "../controllers/deploymentController.js";
 
 const router = express.Router();
 
-router.post("/",backendDeployer);
-router.post("/status", backendDeployemntStatusChecker)
+router.post("/", startDeployment("web_service"));
+router.post("/status", getBackendDeploymentStatus);
 
 export default router;

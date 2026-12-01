@@ -9,6 +9,7 @@ export type DeploymentStatus =
     | "queued"
     | "building"
     | "deploying"
+    | "built"
     | "live"
     | "failed"
     | "cancelled";
@@ -82,7 +83,11 @@ export interface Deployment {
     deployment_id: string;
     service_id: string;
 
-    image_uri: string;
+    image_uri: string | null;
+    s3_artifact_uri: string | null;
+    ecs_task_arn: string | null;
+    ecs_cluster_arn: string | null;
+    build_exit_code: number | null;
     commit_sha: string;
     deployment_status: DeploymentStatus;
 

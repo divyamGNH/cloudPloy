@@ -1,11 +1,11 @@
-import { type Deployment } from "../types/db.js";
+import { type Deployment, type DeploymentStatus, type ServiceType } from "../types/db.js";
 import { type DB, query } from "../db/query.js";
 import { randomUUID } from "node:crypto";
 
 // Create new deployment.
-export async function createNewDeployment(db: DB, serviceId: string, imageUri: string, commitSha: string, deploymentStatus: string) {
+export async function createNewDeployment(db: DB, serviceId: string, imageUri: string | null, commitSha: string, deploymentStatus: DeploymentStatus) {
     const deploymentId = randomUUID();
-    const startedAt = new Date();
+    const startedAt = deploymentStatus === "queued" ? null : new Date();
 
     const sql = `
         INSERT INTO deployments(deployment_id, service_id, image_uri, commit_sha, deployment_status, started_at)
@@ -14,6 +14,94 @@ export async function createNewDeployment(db: DB, serviceId: string, imageUri: s
     `;
 
     const result = await query<Deployment>(db, sql, [deploymentId, serviceId, imageUri, commitSha, deploymentStatus, startedAt]);
+    return result.rows[0];
+}
+
+export async function saveDeploymentEcsTask(db: DB, deploymentId: string, taskArn: string, clusterArn: string) {
+    const result = await query<Deployment>(db, `
+        UPDATE deployments
+        SET ecs_task_arn = $2, ecs_cluster_arn = $3, deployment_status = 'building',
+            started_at = NOW(), updated_at = NOW()
+        WHERE deployment_id = $1 AND deployment_status = 'queued'
+        RETURNING *;
+    `, [deploymentId, taskArn, clusterArn]);
+    return result.rows[0] as Deployment | undefined;
+}
+
+export type OwnedDeployment = Deployment & { project_id: string; service_type: ServiceType };
+
+export async function getOwnedDeployment(db: DB, deploymentId: string, userId: string) {
+    const result = await query<OwnedDeployment>(db, `
+        SELECT d.*, s.project_id, s.type AS service_type
+        FROM deployments d
+        JOIN services s ON s.service_id = d.service_id
+        JOIN projects p ON p.project_id = s.project_id
+        WHERE d.deployment_id = $1 AND p.user_id = $2;
+    `, [deploymentId, userId]);
+    return result.rows[0] as OwnedDeployment | undefined;
+}
+
+export async function getRunningDeployments(db: DB): Promise<OwnedDeployment[]> {
+    const result = await query<OwnedDeployment>(db, `
+        SELECT d.*, s.project_id, s.type AS service_type
+        FROM deployments d
+        JOIN services s ON s.service_id = d.service_id
+        WHERE (d.deployment_status = 'building' AND d.ecs_task_arn IS NOT NULL AND d.ecs_cluster_arn IS NOT NULL)
+           OR (d.deployment_status = 'deploying' AND s.type = 'static_site' AND d.s3_artifact_uri IS NOT NULL)
+        ORDER BY d.updated_at, d.deployment_id LIMIT 20;
+    `);
+    return result.rows;
+}
+
+export async function finishDeploymentBuild(
+    db: DB,
+    deploymentId: string,
+    status: "built" | "live" | "failed",
+    artifactUri: string | null,
+    exitCode: number | null,
+    errorMessage: string | null,
+) {
+    const result = await query<Deployment>(db, `
+        UPDATE deployments
+        SET deployment_status = $2,
+            image_uri = CASE WHEN $2 = 'built' THEN $3 ELSE image_uri END,
+            s3_artifact_uri = CASE WHEN $2 = 'live' THEN $3 ELSE s3_artifact_uri END,
+            build_exit_code = $4, error_message = $5, finished_at = NOW(), updated_at = NOW()
+        WHERE deployment_id = $1 AND deployment_status IN ('queued', 'building', 'deploying')
+        RETURNING *;
+    `, [deploymentId, status, artifactUri, exitCode, errorMessage]);
+    return result.rows[0] as Deployment | undefined;
+}
+
+export async function markStaticArtifactUploaded(db: DB, deploymentId: string, artifactUri: string) {
+    const result = await query<Deployment>(db, `
+        UPDATE deployments
+        SET deployment_status = 'deploying', s3_artifact_uri = $2, build_exit_code = 0, updated_at = NOW()
+        WHERE deployment_id = $1 AND deployment_status = 'building'
+        RETURNING *;
+    `, [deploymentId, artifactUri]);
+    return result.rows[0] as Deployment | undefined;
+}
+
+type DeploymentArtifact =
+    | { kind: "image"; uri: string }
+    | { kind: "s3"; uri: string };
+
+// Save the artifact after the image push or static upload succeeds.
+export async function updateDeploymentArtifact(db: DB, deploymentId: string, artifact: DeploymentArtifact) {
+    const imageUri = artifact.kind === "image" ? artifact.uri : null;
+    const s3ArtifactUri = artifact.kind === "s3" ? artifact.uri : null;
+
+    const sql = `
+        UPDATE deployments
+        SET image_uri = $1,
+            s3_artifact_uri = $2,
+            updated_at = NOW()
+        WHERE deployment_id = $3
+        RETURNING *;
+    `;
+
+    const result = await query<Deployment>(db, sql, [imageUri, s3ArtifactUri, deploymentId]);
     return result.rows[0];
 }
 

@@ -28,24 +28,24 @@ export async function getAllProjectsFromUserId(db: DB, userId: string) {
     return result.rows;
 }
 
-export async function getProjectFromProjectId(db: DB, projectId: string) {
+export async function getProjectFromProjectId(db: DB, projectId: string, userId: string) {
     const sql = `
         SELECT * FROM projects 
-        WHERE project_id = $1;
+        WHERE project_id = $1 AND user_id = $2;
     `
 
-    const result = await query<Project>(db, sql, [projectId]);
+    const result = await query<Project>(db, sql, [projectId, userId]);
     return result.rows[0];
 }
 
-export async function deleteProject(db: DB, projectId: string) {
+export async function deleteProject(db: DB, projectId: string, userId: string) {
     const sql = `
         DELETE FROM projects
-        WHERE project_id = $1
+        WHERE project_id = $1 AND user_id = $2
         RETURNING *;
     `;
 
-    const result = await query<Project>(db, sql, [projectId]);
+    const result = await query<Project>(db, sql, [projectId, userId]);
     return result.rows[0];
 }
 

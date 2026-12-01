@@ -35,6 +35,7 @@ export const signup = async (req: Request, res: Response) => {
 
 export const logout = (_req: Request, res: Response) => {
   res.clearCookie("refresh-token", { path: "/" });
+  res.clearCookie("access-token", { path: "/" });
   res.status(200).json({ message: "logged out successfully" });
 };
 

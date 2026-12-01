@@ -55,7 +55,7 @@ export async function getProject(req: Request, res: Response): Promise<void> {
 
         const { projectId } = req.params as unknown as GetProjectReq;
 
-        const project = await projectService.getProject(projectId);
+        const project = await projectService.getProject(projectId, userId);
 
         if (!project) {
             res.status(404).json({ message: "Project not found" });
@@ -76,7 +76,7 @@ export async function deleteProject(req: Request, res: Response): Promise<void> 
 
         const { projectId } = req.params as unknown as DeleteProjectReq;
 
-        const project = await projectService.deleteProject(projectId);
+        const project = await projectService.deleteProject(projectId, userId);
 
         if (!project) {
             res.status(404).json({ message: "Project not found" });
