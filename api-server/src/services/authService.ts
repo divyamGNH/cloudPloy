@@ -36,8 +36,6 @@ export const login = async (req: LoginReq): Promise<LoginRes> => {
 export const signup = async (req: SignupReq): Promise<SignupRes> => {
   const passwordHash = await bcrypt.hash(req.password, 10);
 
-  console.log(process.env.DATABASE_URL);
-
   try {
     const user = await createUser(db, req.name, req.email, passwordHash);
 

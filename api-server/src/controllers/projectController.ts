@@ -76,7 +76,11 @@ export async function deleteProject(req: Request, res: Response): Promise<void> 
 
         const { projectId } = req.params as unknown as DeleteProjectReq;
 
-        const project = await projectService.deleteProject(projectId, userId);
+        const { project, busy } = await projectService.deleteProject(projectId, userId);
+        if (busy) {
+            res.status(409).json({ message: "Stop the running web services and wait for deployment cleanup before deleting this project." });
+            return;
+        }
 
         if (!project) {
             res.status(404).json({ message: "Project not found" });

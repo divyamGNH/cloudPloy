@@ -2,7 +2,7 @@ import { setTimeout } from "node:timers/promises";
 import type { Request, Response } from "express";
 import { db } from "../db/db.js";
 import { getAllDeployments, getOwnedDeployment } from "../repositories/deployementsRepo.js";
-import { DeploymentRequestError, getOwnedService, launchDeployment, reconcileDeployment } from "../services/deploymentService.js";
+import { DeploymentRequestError, getOwnedService, launchDeployment, reconcileDeployment, staticUrl } from "../services/deploymentService.js";
 import type { ServiceType } from "../types/db.js";
 
 function deploymentError(res: Response, error: unknown) {
@@ -96,7 +96,12 @@ export async function getDeploymentDetails(req: Request<{ deploymentId: string }
         const userId = req.auth.userId;
         const run = await getOwnedDeployment(db, req.params.deploymentId, userId);
         if (!run) return res.status(404).json({ error: "Deployment not found" });
-        return res.json(await reconcileDeployment(run));
+        const latest = await reconcileDeployment(run);
+        return res.json({
+            ...latest,
+            live_url: latest.deployment_status !== "live" ? null
+                : latest.service_type === "static_site" ? staticUrl(latest) : latest.runtime_url,
+        });
     } catch (error) {
         return deploymentError(res, error);
     }

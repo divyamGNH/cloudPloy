@@ -1,0 +1,10 @@
+{
+  "InfraStack": {
+    "StaticClusterArn": "arn:aws:ecs:ap-southeast-2:867762255654:cluster/InfraStack-StaticBuilderClusterA1871C23-Qjkbq2a4ICqD",
+    "StaticBuilderRepoUri": "867762255654.dkr.ecr.ap-southeast-2.amazonaws.com/infrastack-staticbuilderrepository95831ce4-omsvcowxnu8e",
+    "StaticSecurityGroupId": "sg-0d32278214e512b9d",
+    "StaticSubnetId": "subnet-0626d544bd2749902",
+    "StaticTaskDefinitionArn": "arn:aws:ecs:ap-southeast-2:867762255654:task-definition/InfraStackStaticBuilderTask6353A456:1",
+    "StaticArtifactBucket": "infrastack-staticsiteartifactsc475f957-pqvukdys9tr2"
+  }
+}

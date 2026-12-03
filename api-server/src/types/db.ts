@@ -52,6 +52,7 @@ export interface StaticSite {
     branch: string;
     root_directory: string | null;
     build_command: string;
+    publish_directory: string;
 
     auto_deploy: boolean;
 
@@ -88,6 +89,11 @@ export interface Deployment {
     ecs_task_arn: string | null;
     ecs_cluster_arn: string | null;
     build_exit_code: number | null;
+    build_log_group: string | null;
+    build_log_stream: string | null;
+    runtime_task_arn: string | null;
+    runtime_task_definition_arn: string | null;
+    runtime_url: string | null;
     commit_sha: string;
     deployment_status: DeploymentStatus;
 

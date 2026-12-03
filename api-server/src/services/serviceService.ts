@@ -1,97 +1,42 @@
-import { db } from "../db/db.js";
 import { createNewService } from "../repositories/serviceRepo.js";
-import * as webServicesRepo from "../repositories/webServicesRepo.js";
-import * as staticSitesRepo from "../repositories/staticSiteRepo.js";
-import * as environmentVariablesRepo from "../repositories/environmentVariablesRepo.js";
-import type { CreateStaticSiteRequest, CreateWebServiceRequest } from "../types/serviceTypes.js";
-import type { Service } from "../types/db.js";
+import { createStaticSite, updateStaticSite } from "../repositories/staticSiteRepo.js";
+import { createWebService, updateWebService } from "../repositories/webServicesRepo.js";
+import { createEnvironmentVariables } from "../repositories/environmentVariablesRepo.js";
+import type { DB } from "../db/query.js";
+import type { Service, ServiceType } from "../types/db.js";
+import type { EnvVar } from "../types/serviceTypes.js";
 
-export async function createNewWebService(req: CreateWebServiceRequest): Promise<Service> {
-	// Create a single connection for the whole transaction.
-	const client = await db.connect();
+export type BuildConfig = {
+    githubUrl: string;
+    branch: string;
+    rootDirectory: string;
+    buildCommand: string;
+    publishDirectory: string;
+    startCommand: string;
+    runtime: string;
+};
 
-	try {
-		// start transaction
-		await client.query("BEGIN");
-
-		const service = await createNewService(
-			client,
-			req.service.serviceName,
-			"web_service",
-			"active",
-			req.service.projectId
-		);
-
-		await webServicesRepo.createWebService(
-			client,
-			service.service_id,
-			req.config.githubUrl,
-			req.config.language,
-			req.config.branch,
-			req.config.region,
-			req.config.rootDirectory ?? null,
-			req.config.buildCommand,
-			req.config.startCommand,
-			req.config.instanceType ?? "starter"
-		);
-
-		if (req.environmentVariables.length > 0) {
-			await environmentVariablesRepo.createEnvironmentVariables(
-				client,
-				service.service_id,
-				req.environmentVariables
-			);
-		}
-
-		// End the transaction.
-		await client.query("COMMIT");
-		return service;
-	} catch (error) {
-		await client.query("ROLLBACK");
-		throw error;
-	} finally {
-		// Release the connection.
-		client.release();
-	}
+export async function createConfiguredService(
+    db: DB, projectId: string, serviceName: string, kind: ServiceType, config: BuildConfig, region: string, variables: EnvVar[],
+): Promise<Service> {
+    const service: Service | undefined = await createNewService(db, serviceName, kind, "active", projectId);
+    if (!service) throw new Error("Could not create service");
+    if (kind === "static_site") {
+        await createStaticSite(db, service.service_id, config.githubUrl, config.branch, config.rootDirectory || null,
+            config.buildCommand, config.publishDirectory);
+    } else {
+        await createWebService(db, service.service_id, config.githubUrl, config.runtime, config.branch, region,
+            config.rootDirectory || null, config.buildCommand, config.startCommand, "starter");
+    }
+    if (variables.length) await createEnvironmentVariables(db, service.service_id, variables);
+    return service;
 }
 
-export async function createStaticSite(req: CreateStaticSiteRequest): Promise<Service> {
-	const client = await db.connect();
-
-	try {
-		await client.query("BEGIN");
-
-		const service = await createNewService(
-			client,
-			req.service.serviceName,
-			"static_site",
-			"active",
-			req.service.projectId
-		);
-
-		await staticSitesRepo.createStaticSite(
-			client,
-			service.service_id,
-			req.config.githubUrl,
-			req.config.branch,
-			req.config.rootDirectory ?? null,
-			req.config.buildCommand
-		);
-
-		if (req.environmentVariables.length > 0) {
-			await environmentVariablesRepo.createEnvironmentVariables(
-				client,
-				service.service_id,
-				req.environmentVariables
-			);
-		}
-
-		await client.query("COMMIT");
-		return service;
-	} catch (error) {
-		await client.query("ROLLBACK");
-		throw error;
-	} finally {
-		client.release();
-	}
+export async function updateBuildSettings(db: DB, service: Service, config: BuildConfig, region: string) {
+    if (service.type === "static_site") {
+        return updateStaticSite(db, service.service_id, config.githubUrl, config.branch, config.rootDirectory || null,
+            config.buildCommand, config.publishDirectory);
+    }
+    return updateWebService(db, service.service_id, config.githubUrl, config.runtime, config.branch, region,
+        config.rootDirectory || null, config.buildCommand, config.startCommand);
 }

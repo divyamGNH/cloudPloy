@@ -6,13 +6,15 @@
   "scripts": {
     "watch": "tsc -b --watch",
     "serve": "nodemon --watch dist --ext js --exec \"node --env-file=.env dist/index.js\"",
-    "dev": "concurrently \"npm run watch\" \"npm run serve\""
+    "dev": "tsx watch --env-file=.env src/index.ts"
   },
   "keywords": [],
   "author": "",
   "license": "ISC",
   "type": "module",
   "dependencies": {
+    "@aws-sdk/client-cloudwatch-logs": "^3.1019.0",
+    "@aws-sdk/client-ec2": "^3.1019.0",
     "@aws-sdk/client-ecs": "^3.1019.0",
     "bcrypt": "^6.0.0",
     "cookie-parser": "^1.4.7",

@@ -40,6 +40,35 @@ export async function getAllServices(db: DB, projectId: string) {
     return result.rows;
 }
 
+export async function getProjectServiceSummaries(db: DB, projectId: string, userId: string, serviceId?: string) {
+    const result = await query(db, `
+        SELECT s.*, p.project_name, c.deployment_id AS current_deployment_id,
+               COALESCE(ss.github_url, ws.github_url) AS repository_url,
+               COALESCE(ss.branch, ws.branch) AS branch,
+               COALESCE(ss.root_directory, ws.root_directory) AS root_directory,
+               COALESCE(ss.build_command, ws.build_command) AS build_command,
+               ss.publish_directory, ws.start_command, ws.language,
+               latest.deployment_id AS latest_deployment_id,
+               latest.deployment_status AS latest_deployment_status
+        FROM services s
+        JOIN projects p ON p.project_id = s.project_id
+        LEFT JOIN current_deployments c USING (service_id)
+        LEFT JOIN static_sites ss ON ss.service_id = s.service_id AND s.type = 'static_site'
+        LEFT JOIN web_services ws ON ws.service_id = s.service_id AND s.type = 'web_service'
+        LEFT JOIN LATERAL (
+            SELECT deployment_id, deployment_status, created_at
+            FROM deployments
+            WHERE service_id = s.service_id
+            ORDER BY created_at DESC, deployment_id DESC
+            LIMIT 1
+        ) latest ON true
+        WHERE s.project_id = $1 AND p.user_id = $2
+          AND ($3::text IS NULL OR s.service_id = $3)
+        ORDER BY s.created_at DESC, s.service_id;
+    `, [projectId, userId, serviceId ?? null]);
+    return result.rows;
+}
+
 export async function getService(db: DB, serviceId: string) {
     const sql = `
         SELECT *
@@ -87,7 +116,7 @@ export async function deleteService(db: DB, serviceId: string) {
     return result.rows[0];
 }
 
-export async function updateDeploymentUrl(db: DB, serviceId: string, deploymentUrl: string) {
+export async function updateDeploymentUrl(db: DB, serviceId: string, deploymentUrl: string | null) {
     const sql = `
         UPDATE services
         SET deployment_url = $1

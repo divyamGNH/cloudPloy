@@ -1,5 +1,6 @@
 import jwt, { type JwtPayload } from "jsonwebtoken";
 import { v4 as uuidv4 } from "uuid";
+import { cfg } from "../config/config.js";
 
 // Instead of adding stuff like jit, exp etc manually just extend JwtPayload.
 interface Claims extends JwtPayload {
@@ -21,31 +22,15 @@ function signToken(userId: string, ttl: number, JWT_SECRET: string): string {
 }
 
 export const generateAccessToken = (userId: string, accessTTL: number): string => {
-    const JWT_ACCESS_SECRET = process.env.JWT_ACCESS_SECRET;
-
-    if (!JWT_ACCESS_SECRET) {
-        throw new Error("Can not find the JWT_ACCESS_SECRET in the env");
-    }
-
-    const token = signToken(userId, accessTTL, JWT_ACCESS_SECRET);
-
-    return token;
+    return signToken(userId, accessTTL, cfg.auth.accessSecret);
 };
 
 export const generateRefreshToken = (userId: string, refreshTTL: number): string => {
-    const JWT_REFRESH_SECRET = process.env.JWT_REFRESH_SECRET;
-
-    if (!JWT_REFRESH_SECRET) {
-        throw new Error("Can not find the JWT_REFRESH_SECRET in the env");
-    }
-
-    const token = signToken(userId, refreshTTL, JWT_REFRESH_SECRET);
-
-    return token;
+    return signToken(userId, refreshTTL, cfg.auth.refreshSecret);
 };
 
 export const parseAccessToken = (tokenString: string): Claims => {
-    const decoded = jwt.verify(tokenString, process.env.JWT_ACCESS_SECRET!, {
+    const decoded = jwt.verify(tokenString, cfg.auth.accessSecret, {
         algorithms: ["HS256"],
         issuer: "api-server"
     });
@@ -59,7 +44,7 @@ export const parseAccessToken = (tokenString: string): Claims => {
 };
 
 export const parseRefreshToken = (tokenString: string): Claims => {
-    const decoded = jwt.verify(tokenString, process.env.JWT_REFRESH_SECRET!, {
+    const decoded = jwt.verify(tokenString, cfg.auth.refreshSecret, {
         algorithms: ["HS256"],
         issuer: "api-server",
     });

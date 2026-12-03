@@ -1,4 +1,5 @@
 import { spawn, type SpawnOptions } from "node:child_process";
+import { createHash } from "node:crypto";
 import { realpathSync } from "node:fs";
 import path from "node:path";
 import dotenv from "dotenv";
@@ -44,7 +45,7 @@ function run(
       console.log(`[CLOSE] code=${code} signal=${signal}`);
       if (code !== 0) {
         reject(
-          new Error(`${command} ${args.join(" ")} exited with code ${code}`),
+          new Error(`${command} exited with code ${code}`),
         );
       } else {
         resolve();
@@ -77,11 +78,25 @@ async function init() {
   if (PROJECT_DIRECTORY !== checkout && !PROJECT_DIRECTORY.startsWith(`${checkout}${path.sep}`)) {
     throw new Error("The build root must stay inside the repository");
   }
-  const imageRepository = process.env.ECR_IMAGE_REPOSITORY || "801795967285.dkr.ecr.ap-south-1.amazonaws.com/cloudploy/user-images";
+  const imageRepository = requireEnv("ECR_IMAGE_REPOSITORY");
+  const region = requireEnv("AWS_REGION");
   const registry = imageRepository.split("/")[0]!;
   const railpackOptions = [];
   if (process.env.BUILD_COMMAND) railpackOptions.push("--build-cmd", process.env.BUILD_COMMAND);
   if (process.env.START_COMMAND) railpackOptions.push("--start-cmd", process.env.START_COMMAND);
+  const variables: [string, string][] = Object.entries(JSON.parse(process.env.CLOUDPLOY_BUILD_ENV || "{}"));
+  const secretEnvironment = { ...process.env };
+  const secretOptions: string[] = [];
+  for (const [key, value] of variables) {
+    const alias = `CLOUDPLOY_VAR_${key}`;
+    secretEnvironment[alias] = value;
+    railpackOptions.push("--env", `${key}=${value}`);
+    secretOptions.push("--secret", `id=${key},env=${alias}`);
+  }
+  if (variables.length) {
+    const hash = createHash("sha256").update(JSON.stringify(variables)).digest("hex");
+    secretOptions.push("--opt", `build-arg:secrets-hash=${hash}`);
+  }
 
   //spawn(command, [args], [options])
   //args are the arguments split like command + args is the overall commands that we want to run.
@@ -111,7 +126,7 @@ async function init() {
   await run(
     "bash",
     ["-o", "pipefail", "-c", 'aws ecr get-login-password --region "$1" | docker login --username AWS --password-stdin "$2"',
-      "ecr-login", process.env.AWS_REGION || "ap-south-1", registry],
+      "ecr-login", region, registry],
     {},
   );
 
@@ -126,6 +141,7 @@ async function init() {
       "gateway.v0",
       "--opt",
       "source=ghcr.io/railwayapp/railpack-frontend",
+      ...secretOptions,
       "--local",
       `context=${PROJECT_DIRECTORY}`,
       "--local",
@@ -136,7 +152,7 @@ async function init() {
       "--progress",
       "plain",
     ],
-    {},
+    { env: secretEnvironment },
   );
 
   //We now have a fully function docker image for the users repository in our ECR now we just need to trigger the ECS to pick up that image and run a ECS service

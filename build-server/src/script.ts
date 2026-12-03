@@ -27,13 +27,15 @@ async function buildAndUpload() {
   if (root !== checkout && !root.startsWith(`${checkout}${path.sep}`)) {
     throw new Error("The build root must stay inside the repository");
   }
-  const buildEnv = { PATH: process.env.PATH, HOME: process.env.HOME, CI: process.env.CI };
+  const variables = JSON.parse(process.env.CLOUDPLOY_BUILD_ENV || "{}") as Record<string, string>;
+  const buildEnv = { PATH: process.env.PATH, HOME: process.env.HOME, CI: process.env.CI, ...variables };
   await run("npm", ["install"], root, buildEnv);
   await run("sh", ["-c", process.env.BUILD_COMMAND || "npm run build"], root, buildEnv);
 
-  const output = path.join(root, "dist");
-  if (!fs.lstatSync(output).isDirectory() || fs.realpathSync(output) !== output) {
-    throw new Error("Build output must be a directory inside the repository");
+  const output = path.resolve(root, process.env.PUBLISH_DIRECTORY || "dist");
+  if (!output.startsWith(`${root}${path.sep}`) || !fs.existsSync(output) ||
+      !fs.lstatSync(output).isDirectory() || fs.realpathSync(output) !== output) {
+    throw new Error("The publish directory must exist inside the build root");
   }
   if (!fs.lstatSync(path.join(output, "index.html")).isFile()) {
     throw new Error("The static build must contain an index.html file");

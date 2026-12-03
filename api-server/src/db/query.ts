@@ -7,6 +7,8 @@ export type DB = Pool | PoolClient;
 export async function query<T>(db: DB, sql : string, params? : unknown[]) {
     const start = Date.now();
     const result = await db.query(sql,params);
-    console.log(sql, Date.now()-start);
+    if (process.env.DEBUG_SQL === "1") {
+        console.log(sql, `${Date.now() - start} ms`);
+    }
     return result;
 }

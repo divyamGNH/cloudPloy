@@ -17,15 +17,24 @@ export async function createNewDeployment(db: DB, serviceId: string, imageUri: s
     return result.rows[0];
 }
 
-export async function saveDeploymentEcsTask(db: DB, deploymentId: string, taskArn: string, clusterArn: string) {
+export async function saveDeploymentEcsTask(db: DB, deploymentId: string, taskArn: string, clusterArn: string, logGroup?: string, logStream?: string) {
     const result = await query<Deployment>(db, `
         UPDATE deployments
-        SET ecs_task_arn = $2, ecs_cluster_arn = $3, deployment_status = 'building',
+        SET ecs_task_arn = $2, ecs_cluster_arn = $3, build_log_group = $4, build_log_stream = $5, deployment_status = 'building',
             started_at = NOW(), updated_at = NOW()
         WHERE deployment_id = $1 AND deployment_status = 'queued'
         RETURNING *;
-    `, [deploymentId, taskArn, clusterArn]);
+    `, [deploymentId, taskArn, clusterArn, logGroup ?? null, logStream ?? null]);
     return result.rows[0] as Deployment | undefined;
+}
+
+export async function expireUnconfirmedDeployment(db: DB, deploymentId: string) {
+    await query(db, `
+        UPDATE deployments
+        SET deployment_status = 'failed', error_message = 'Builder startup was not confirmed.',
+            finished_at = NOW(), updated_at = NOW()
+        WHERE deployment_id = $1 AND deployment_status = 'queued' AND created_at < NOW() - INTERVAL '5 minutes';
+    `, [deploymentId]);
 }
 
 export type OwnedDeployment = Deployment & { project_id: string; service_type: ServiceType };
@@ -47,7 +56,8 @@ export async function getRunningDeployments(db: DB): Promise<OwnedDeployment[]> 
         FROM deployments d
         JOIN services s ON s.service_id = d.service_id
         WHERE (d.deployment_status = 'building' AND d.ecs_task_arn IS NOT NULL AND d.ecs_cluster_arn IS NOT NULL)
-           OR (d.deployment_status = 'deploying' AND s.type = 'static_site' AND d.s3_artifact_uri IS NOT NULL)
+           OR d.deployment_status = 'deploying'
+           OR (d.deployment_status = 'queued' AND d.created_at < NOW() - INTERVAL '5 minutes')
         ORDER BY d.updated_at, d.deployment_id LIMIT 20;
     `);
     return result.rows;
@@ -123,10 +133,26 @@ export async function getAllDeployments(db: DB, serviceId: string) {
         SELECT *
         FROM deployments
         WHERE service_id = $1
-        ORDER BY created_at DESC;
+        ORDER BY created_at DESC, deployment_id DESC;
     `;
 
     const result = await query<Deployment>(db, sql, [serviceId]);
+    return result.rows;
+}
+
+export async function getRecentProjectDeployments(db: DB, projectId: string, userId: string) {
+    const result = await query(db, `
+        SELECT d.deployment_id, d.service_id, d.deployment_status, d.commit_sha,
+               d.created_at, s.service_name, s.type AS service_type,
+               COALESCE(c.deployment_id = d.deployment_id, false) AS is_current
+        FROM deployments d
+        JOIN services s USING (service_id)
+        JOIN projects p ON p.project_id = s.project_id
+        LEFT JOIN current_deployments c ON c.service_id = s.service_id
+        WHERE p.project_id = $1 AND p.user_id = $2
+        ORDER BY d.created_at DESC, d.deployment_id DESC
+        LIMIT 10;
+    `, [projectId, userId]);
     return result.rows;
 }
 

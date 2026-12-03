@@ -14,5 +14,22 @@ export async function getProject(projectId: string, userId: string) {
 }
 
 export async function deleteProject(projectId: string, userId: string) {
-    return await projectRepository.deleteProject(db, projectId, userId);
+    const client = await db.connect();
+    try {
+        await client.query("BEGIN");
+        const owned = await client.query("SELECT project_id FROM projects WHERE project_id = $1 AND user_id = $2 FOR UPDATE", [projectId, userId]);
+        const busy = owned.rowCount && (await client.query(`
+            SELECT 1 FROM deployments d JOIN services s USING(service_id)
+            WHERE s.project_id = $1 AND (d.deployment_status IN ('queued', 'building', 'deploying')
+              OR (d.runtime_task_definition_arn IS NOT NULL AND d.runtime_retired_at IS NULL)) LIMIT 1
+        `, [projectId])).rowCount;
+        const project = owned.rowCount && !busy ? await projectRepository.deleteProject(client, projectId, userId) : undefined;
+        await client.query("COMMIT");
+        return { project, busy: Boolean(busy) };
+    } catch (error) {
+        await client.query("ROLLBACK");
+        throw error;
+    } finally {
+        client.release();
+    }
 }

@@ -34,6 +34,47 @@ export type Service = {
   deployment_url: string | null;
 };
 
+export type DeploymentStatus = "queued" | "building" | "deploying" | "built" | "live" | "failed" | "cancelled";
+export type Deployment = {
+  deployment_id: string;
+  deployment_status: DeploymentStatus;
+  commit_sha: string;
+  created_at: string;
+  started_at: string | null;
+  finished_at: string | null;
+  image_uri: string | null;
+  s3_artifact_uri: string | null;
+  error_message: string | null;
+};
+export type ServiceSummary = Service & {
+  project_name: string;
+  current_deployment_id: string | null;
+  repository_url: string | null;
+  branch: string | null;
+  root_directory: string | null;
+  build_command: string | null;
+  publish_directory: string | null;
+  start_command: string | null;
+  latest_deployment_id: string | null;
+  latest_deployment_status: DeploymentStatus | null;
+};
+
+export type DeploymentIds = { ProjectID: string; DeploymentID: string; ServiceID: string };
+
+export function projectServiceApi(projectId: string, serviceId: string) {
+  return `/service/project/${encodeURIComponent(projectId)}/services/${encodeURIComponent(serviceId)}`;
+}
+export type ProjectDeployment = Pick<Deployment, "deployment_id" | "deployment_status" | "commit_sha" | "created_at"> & {
+  service_id: string;
+  service_name: string;
+  service_type: Service["type"];
+  is_current: boolean;
+};
+
+export function servicePath(projectId: string, serviceId: string) {
+  return `/dashboard/${encodeURIComponent(projectId)}/services/${encodeURIComponent(serviceId)}`;
+}
+
 export function errorMessage(error: unknown) {
   if (error instanceof TypeError) return "Could not reach the CloudPloy API. Check that it is running and try again.";
   return error instanceof Error ? error.message : "Something went wrong. Try again.";

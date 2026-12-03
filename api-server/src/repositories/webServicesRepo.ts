@@ -29,14 +29,15 @@ export async function getWebService(db: DB, serviceId: string) {
 }
 
 // Update a web service.
-export async function updateWebService(db: DB, serviceId: string, githubUrl: string, language: string, branch: string, region: string, rootDirectory: string | null, buildCommand: string, startCommand: string, instanceType: string, autoDeploy: boolean) {
+export async function updateWebService(db: DB, serviceId: string, githubUrl: string, language: string, branch: string, region: string, rootDirectory: string | null, buildCommand: string, startCommand: string) {
     const sql = `
         UPDATE web_services
-        SET github_url=$1, language=$2, branch=$3, region=$4, root_directory=$5, build_command=$6, start_command=$7, instance_type=$8, auto_deploy=$9
-        WHERE service_id=$10
+        SET github_url=$1, language=$2, branch=$3, region=$4, root_directory=$5,
+            build_command=$6, start_command=$7, updated_at=NOW()
+        WHERE service_id=$8
         RETURNING *;
     `;
 
-    const result = await query<WebService>(db, sql, [githubUrl, language, branch, region, rootDirectory, buildCommand, startCommand, instanceType, autoDeploy, serviceId]);
+    const result = await query<WebService>(db, sql, [githubUrl, language, branch, region, rootDirectory, buildCommand, startCommand, serviceId]);
     return result.rows[0];
 }
