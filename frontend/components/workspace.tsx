@@ -10,7 +10,7 @@ import { useResource } from "./use-resource";
 
 export function Workspace({ children, section }: { children: React.ReactNode; section: "projects" | "deploy" }) {
   const router = useRouter();
-  const session = useResource<{ userId: string }>("/auth/me");
+  const session = useResource<{ userId: string }>("/auth/me", 60_000);
   const [signingOut, setSigningOut] = useState(false);
   const [error, setError] = useState("");
   const unauthorized = session.error instanceof ApiError && session.error.status === 401;

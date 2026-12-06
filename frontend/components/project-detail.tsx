@@ -2,12 +2,12 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
 import { errorMessage, httpUrl, request, servicePath, type Project, type ProjectDeployment, type ServiceSummary } from "@/lib/api";
 import { Icon, Notice } from "./ui";
 import { useResource } from "./use-resource";
 import { ServiceForm } from "./service-form";
-import { DeploymentBadge, deploymentIsRunning, DeploymentTime } from "./deployment-display";
+import { DeploymentBadge, DeploymentTime } from "./deployment-display";
 
 function EmptyProject({ projectId }: { projectId: string }) {
   const { data } = useResource<Project[]>("/project/get-all-projects");
@@ -23,8 +23,8 @@ function EmptyProject({ projectId }: { projectId: string }) {
 export function ProjectDetail({ projectId }: { projectId: string }) {
   const id = encodeURIComponent(projectId);
   const project = useResource<Project>(`/project/get-project/${id}`);
-  const services = useResource<ServiceSummary[]>(`/service/project/${id}`);
-  const activity = useResource<ProjectDeployment[]>(`/service/project/${id}/activity`);
+  const services = useResource<ServiceSummary[]>(`/service/project/${id}`, 10_000);
+  const activity = useResource<ProjectDeployment[]>(`/service/project/${id}/activity`, 10_000);
   const router = useRouter();
   const dialog = useRef<HTMLDialogElement>(null);
   const [showForm, setShowForm] = useState(false);
@@ -33,16 +33,6 @@ export function ProjectDetail({ projectId }: { projectId: string }) {
   const [type, setType] = useState("all");
   const serviceList = services.data;
   const entries = serviceList?.filter((service) => type === "all" || service.type === type);
-  const building = serviceList?.some((service) => deploymentIsRunning(service.latest_deployment_status));
-  const reloadServices = services.reload;
-  const reloadActivity = activity.reload;
-
-  useEffect(() => {
-    if (!building) return;
-    const timer = window.setInterval(() => { reloadServices(); reloadActivity(); }, 5000);
-    return () => window.clearInterval(timer);
-  }, [building, reloadServices, reloadActivity]);
-
   async function deleteProject(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setDeleting(true);

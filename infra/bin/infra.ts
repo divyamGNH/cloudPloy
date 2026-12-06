@@ -1,9 +1,10 @@
 #!/usr/bin/env node
 import * as cdk from 'aws-cdk-lib/core';
 import { InfraStack } from '../lib/infra-stack';
+import { WebServiceStack } from '../lib/web-service-stack';
 
 const app = new cdk.App();
-new InfraStack(app, 'InfraStack', {
+const staticStack = new InfraStack(app, 'InfraStack', {
   /* If you don't specify 'env', this stack will be environment-agnostic.
    * Account/Region-dependent features and context lookups will not work,
    * but a single synthesized template can be deployed anywhere. */
@@ -18,3 +19,13 @@ new InfraStack(app, 'InfraStack', {
 
   /* For more information, see https://docs.aws.amazon.com/cdk/latest/guide/environments.html */
 });
+
+// Add the web stack only when an allowed IPv4 range is passed to CDK.
+const ingressCidr = app.node.tryGetContext('webRuntimeIngressCidr') as string | undefined;
+if (ingressCidr) {
+  new WebServiceStack(app, 'WebServiceStack', {
+    vpc: staticStack.vpc,
+    ingressCidr,
+    runtimePort: Number(app.node.tryGetContext('webRuntimePort') ?? 8080),
+  });
+}

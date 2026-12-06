@@ -52,12 +52,12 @@ export const signup = async (req: SignupReq): Promise<SignupRes> => {
   }
 };
 
-export const refresh = async (refreshToken: string): Promise<RefreshRes> => {
+export const refresh = async (refreshToken: string): Promise<RefreshRes & { accessTTL: number }> => {
   const claims = parseRefreshToken(refreshToken);
   const accessToken = generateAccessToken(claims.userId, ACCESS_TTL);
 
-  const res: RefreshRes = {
+  return {
     accessToken: accessToken,
-  }
-  return res;
+    accessTTL: ACCESS_TTL,
+  };
 };

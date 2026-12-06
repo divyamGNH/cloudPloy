@@ -1,4 +1,15 @@
 const origin = (process.env.NEXT_PUBLIC_BACKEND_URL || "http://localhost:5000").replace(/\/$/, "");
+let refreshing: Promise<boolean> | undefined;
+
+function refreshSession() {
+  refreshing ??= fetch(`${origin}/auth/refresh`, {
+    method: "POST",
+    credentials: "include",
+    cache: "no-store",
+    signal: AbortSignal.timeout(10_000),
+  }).then((response) => response.ok).finally(() => { refreshing = undefined; });
+  return refreshing;
+}
 
 export class ApiError extends Error {
   constructor(message: string, readonly status: number) {
@@ -7,12 +18,18 @@ export class ApiError extends Error {
 }
 
 export async function request<T>(path: string, init?: RequestInit): Promise<T> {
-  const response = await fetch(`${origin}${path}`, {
+  const canRefresh = !path.startsWith("/auth/") || path === "/auth/me";
+  if (path === "/auth/logout") await refreshing?.catch(() => undefined);
+  const options: RequestInit = {
     credentials: "include",
     cache: "no-store",
     ...init,
     headers: { ...(init?.body ? { "Content-Type": "application/json" } : {}), ...init?.headers },
-  });
+  };
+  let response = await fetch(`${origin}${path}`, options);
+  if (response.status === 401 && canRefresh && !init?.signal?.aborted && await refreshSession()) {
+    response = await fetch(`${origin}${path}`, options);
+  }
   const data = await response.json().catch(() => null);
   if (!response.ok) {
     throw new ApiError(data?.message || data?.error || `Request failed (${response.status}).`, response.status);

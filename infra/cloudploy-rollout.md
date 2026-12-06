@@ -2,14 +2,14 @@
 
 1. Apply the pending migrations with `npm.cmd exec -- dbmate up` from `api-server`. Confirm the configured database is the one you intend to update.
 2. Build and push the updated `build-server` image to the existing static ECR repository. The updated worker honors custom publish directories and build variables.
-3. From `infra`, review the CDK diff for your verified new-account profile. The web resources are opt-in and include an always-on EC2 BuildKit host. Supply a CIDR that allows the API's health-check requests and your test browsers to access the web runtime; prefer a narrow CIDR for a local demo.
+3. From `infra`, review the CDK diff for your verified new-account profile. `WebServiceStack` is opt-in and includes an always-on EC2 BuildKit host. It depends on `InfraStack` for the existing VPC, so CDK deploys the shared network exports with the web stack. Supply a CIDR that allows the API's health-check requests and your test browsers to access the web runtime. Use a narrow CIDR for a local demo.
 
    ```powershell
-   npm.cmd run cdk -- diff InfraStack --profile YOUR_PROFILE -c webRuntimeIngressCidr=YOUR_PUBLIC_IP/32
-   npm.cmd run cdk -- deploy InfraStack --profile YOUR_PROFILE -c webRuntimeIngressCidr=YOUR_PUBLIC_IP/32 --outputs-file outputs.json
+   npm.cmd run cdk -- diff WebServiceStack --profile YOUR_PROFILE -c webRuntimeIngressCidr=YOUR_PUBLIC_IP/32
+   npm.cmd run cdk -- deploy WebServiceStack --profile YOUR_PROFILE -c webRuntimeIngressCidr=YOUR_PUBLIC_IP/32 --outputs-file outputs.json
    ```
 
-   Use the same context on later updates while you want the web infrastructure provisioned. Optionally add `-c webRuntimePort=8080` to set the exposed port.
+   Keep the same context when updating either stack while the web stack imports the VPC. Optionally add `-c webRuntimePort=8080` to set the exposed port.
 
 4. Build the Linux amd64 image from `backend-build-server`, tag it as `latest`, and push it to the `WebBuilderRepoUri` output. Keep `WebAppRepoUri` separate; this is where Railpack pushes each application's image.
 5. Populate the API environment from the CDK outputs and restart it. Use that account's local AWS profile or the API's own IAM role. Web builders use task roles.

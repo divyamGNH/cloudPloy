@@ -237,7 +237,7 @@ function requireBuilder(kind: ServiceType) {
     if (kind === "web_service" && (!webBuilder.buildkitHost || !webBuilder.cluster || !webBuilder.taskDefinition ||
         !webBuilder.subnetId || !webBuilder.securityGroupId || !webBuilder.imageRepository ||
         !cfg.webRuntime.securityGroupId || !cfg.webRuntime.executionRoleArn || !cfg.webRuntime.logGroup)) {
-        throw new DeploymentRequestError(503, "Configure the web builder and runtime using the CDK stack outputs.");
+        throw new DeploymentRequestError(503, "Web deployments are unavailable until the API is configured with the WebServiceStack outputs.");
     }
 }
 

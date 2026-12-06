@@ -2,23 +2,20 @@ import type { Request, Response } from "express";
 import * as authService from "../services/authService.js";
 import type { LoginReq, SignupReq, AuthTokens } from "../types/authTypes.js";
 
+const sessionCookie = { httpOnly: true, path: "/", sameSite: "lax", secure: false } as const;
+
 const setTokenCookies = (res: Response, tokens: AuthTokens) => {
   res.cookie("refresh-token", tokens.refreshToken, {
-    httpOnly: true,
-    path: "/",
+    ...sessionCookie,
     maxAge: tokens.refreshTTL * 1000,
-    sameSite: "lax",
-    secure: false,
   });
 
-  res.cookie("access-token", tokens.accessToken, {
-    httpOnly: true,
-    path: "/",
-    maxAge: tokens.accessTTL * 1000,
-    sameSite: "lax",
-    secure: false,
-  });
+  setAccessCookie(res, tokens.accessToken, tokens.accessTTL);
 };
+
+function setAccessCookie(res: Response, token: string, ttl: number) {
+  res.cookie("access-token", token, { ...sessionCookie, maxAge: ttl * 1000 });
+}
 
 export const login = async (req: Request, res: Response) => {
   const body: LoginReq = req.body;
@@ -57,8 +54,10 @@ export const refresh = async (req: Request, res: Response) => {
 
   try {
     const result = await authService.refresh(token);
-    res.status(200).json(result);
-  } catch (error) {
-    console.log(error);
+    setAccessCookie(res, result.accessToken, result.accessTTL);
+    res.set("Cache-Control", "no-store");
+    res.status(200).json({ accessToken: result.accessToken });
+  } catch {
+    res.status(401).json({ message: "Your session expired. Sign in again." });
   }
 };

@@ -9,10 +9,10 @@ import { useResource } from "./use-resource";
 import { BuildVariables, readBuildVariables } from "./build-variables";
 
 type Kind = "frontend" | "service";
-type Phase = "submitting" | "running" | "succeeded" | "failed" | "interrupted";
+type Phase = "submitting" | "running" | "publishing" | "succeeded" | "failed" | "interrupted";
 type Run = { kind: Kind; repository: string; phase: Phase; ids?: DeploymentIds; detail?: string; url?: string };
 
-const statusLabels = { submitting: "Submitting", running: "Building", succeeded: "Complete", failed: "Failed", interrupted: "Status unavailable" };
+const statusLabels = { submitting: "Submitting", running: "Building", publishing: "Publishing", succeeded: "Complete", failed: "Failed", interrupted: "Status unavailable" };
 
 export function DeploymentForm() {
   const [kind, setKind] = useState<Kind>("frontend");
@@ -22,7 +22,7 @@ export function DeploymentForm() {
   const projects = useResource<Project[]>("/project/get-all-projects");
   const active = useRef<AbortController | null>(null);
   const status = useRef<HTMLElement>(null);
-  const busy = run?.phase === "submitting" || run?.phase === "running";
+  const busy = run?.phase === "submitting" || run?.phase === "running" || run?.phase === "publishing";
 
   useEffect(() => () => active.current?.abort(), []);
 
@@ -40,6 +40,9 @@ export function DeploymentForm() {
             detail: deployment.error_message ?? (state === "built" ? "Container image pushed to ECR." : state === "cancelled" ? "Deployment cancelled." : undefined),
             url: httpUrl(deployment.live_url) ?? undefined });
           return;
+        }
+        if (state === "deploying") {
+          setRun((previous) => previous?.phase === "publishing" ? previous : { ...current, phase: "publishing" });
         }
         await new Promise((resolve) => setTimeout(resolve, 3000));
       }
@@ -133,7 +136,7 @@ export function DeploymentForm() {
       </aside>
     </div>
     {run ? <section ref={status} className="panel form-panel run-panel" aria-labelledby="run-heading">
-      <div className="list-tools"><h2 id="run-heading">Deployment status</h2><span role="status" className={`status ${run.phase}`}>{statusLabels[run.phase]}</span></div>
+      <div className="list-tools"><h2 id="run-heading">Deployment status</h2><span role="status" className={`status ${run.phase === "publishing" ? "running" : run.phase}`}>{statusLabels[run.phase]}</span></div>
       <p className="mono run-repository">{run.repository}</p>
       {run.ids ? <dl className="run-id"><dt>Project ID</dt><dd>{run.ids.ProjectID}</dd><dt>Deployment ID</dt><dd>{run.ids.DeploymentID}</dd></dl> : null}
       {run.detail ? <p className="field-note">{run.detail}</p> : null}

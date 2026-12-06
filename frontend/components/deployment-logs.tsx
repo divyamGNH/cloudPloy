@@ -60,8 +60,12 @@ function LogStream({ run, phase }: { run: Deployment; phase: "build" | "runtime"
   </>;
 }
 
-export function DeploymentLogs({ deployments, web }: { deployments: Deployment[]; web: boolean }) {
-  const [selection, setSelection] = useState("");
+export function DeploymentLogs({ deployments, initialDeployment, web }: {
+  deployments: Deployment[];
+  initialDeployment?: string;
+  web: boolean;
+}) {
+  const [selection, setSelection] = useState(initialDeployment ?? "");
   const [phase, setPhase] = useState<"build" | "runtime">("build");
   const selected = deployments.find((run) => run.deployment_id === selection) ?? deployments[0];
 

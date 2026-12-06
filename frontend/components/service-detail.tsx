@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { errorMessage, httpUrl, post, projectServiceApi, servicePath, type Deployment, type DeploymentIds, type ServiceSummary } from "@/lib/api";
 import { DeploymentBadge, deploymentIsRunning, DeploymentTime } from "./deployment-display";
 import { Icon, Notice } from "./ui";
@@ -24,7 +24,7 @@ export function ServiceDetail({ projectId, serviceId, view, selectedDeployment }
   const endpoint = projectServiceApi(projectId, serviceId);
   const projectPath = `/dashboard/${encodeURIComponent(projectId)}`;
   const { data, error, reload, loading } = useResource<ServiceOverview>(
-    endpoint,
+    endpoint, 5_000,
   );
   const [submitting, setSubmitting] = useState(false);
   const [launchError, setLaunchError] = useState("");
@@ -32,12 +32,6 @@ export function ServiceDetail({ projectId, serviceId, view, selectedDeployment }
   const [stopping, setStopping] = useState(false);
   const active = data?.deployments.some((run) => deploymentIsRunning(run.deployment_status));
   const awaitingRun = Boolean(submittedId && !data?.deployments.some((run) => run.deployment_id === submittedId));
-
-  useEffect(() => {
-    if (!active && !awaitingRun) return;
-    const timer = window.setInterval(reload, 5000);
-    return () => window.clearInterval(timer);
-  }, [active, awaitingRun, reload]);
 
   async function deploy() {
     setSubmitting(true);
@@ -95,7 +89,7 @@ export function ServiceDetail({ projectId, serviceId, view, selectedDeployment }
           </div>
         </div>
       </div>
-      {view === "deployments" ? <button className="button primary" disabled={busy || service.service_status !== "active" || !canDeploy} onClick={() => void deploy()}>
+      {view === "deployments" ? <button className="button primary" disabled={busy || stopping || service.service_status !== "active" || !canDeploy} onClick={() => void deploy()}>
         <Icon name="rocket" size={16} /> {submitting ? "Starting…" : awaitingRun || active ? "Deployment in progress" : "Deploy latest commit"}
       </button> : null}
     </div>
@@ -113,7 +107,7 @@ export function ServiceDetail({ projectId, serviceId, view, selectedDeployment }
       <ServiceBuildSettings service={service} endpoint={endpoint} active={busy} onSave={reload} />
       <GithubPushSettings endpoint={endpoint} />
       <MoveService projectId={projectId} serviceId={serviceId} active={busy} />
-    </div> : view === "logs" ? <DeploymentLogs deployments={deployments} web={!staticSite} /> : <div className="service-deployments">
+    </div> : view === "logs" ? <DeploymentLogs key={selectedDeployment} deployments={deployments} initialDeployment={selectedDeployment} web={!staticSite} /> : <div className="service-deployments">
       <section className="panel current-release" aria-labelledby="current-release-title">
         <div>
           <div className="release-heading"><h2 id="current-release-title">Current deployment</h2>{liveUrl || current ? <DeploymentBadge status={current?.deployment_status ?? "live"} /> : null}</div>
@@ -147,6 +141,7 @@ export function ServiceDetail({ projectId, serviceId, view, selectedDeployment }
                 {artifact ? <><dt>{staticSite ? "S3 artifact" : "Container image"}</dt><dd><code>{artifact}</code></dd></> : null}
               </dl>
               {run.error_message ? <p className="deployment-error">{run.error_message}</p> : null}
+              <Link className="button secondary" href={`${path}?view=logs&deployment=${encodeURIComponent(run.deployment_id)}`}>View logs <Icon name="terminal" size={15} /></Link>
             </details></li>;
           })}</ul> : <div className="empty"><span className="surface-icon"><Icon name="rocket" /></span><h3>No deployments yet</h3><p className="muted">Start a build from the saved repository to see it here.</p></div>}
         </div>
