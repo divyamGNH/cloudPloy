@@ -30,6 +30,54 @@ export interface EnvVar {
     value: string;
 }
 
+export type BuildConfig = {
+    githubUrl: string;
+    branch: string;
+    rootDirectory: string;
+    buildCommand: string;
+    publishDirectory: string;
+    startCommand: string;
+    runtime: string;
+};
+
+export type CreateServiceDeploymentCommand = {
+    userId: string;
+    kind: import("./db.js").ServiceType;
+    projectId: string;
+    serviceName: string;
+    config: BuildConfig;
+    variables: EnvVar[];
+};
+
+export type QuickDeploymentCommand = {
+    userId: string;
+    kind: import("./db.js").ServiceType;
+    config: BuildConfig;
+    variables: EnvVar[];
+};
+
+export type ExistingServiceDeploymentCommand = {
+    userId: string;
+    serviceId: string;
+    projectId?: string;
+};
+
+export type GithubDeploymentCommand = {
+    userId: string;
+    serviceId: string;
+    projectId: string;
+    kind: import("./db.js").ServiceType;
+    expectedCommit: string;
+};
+
+export type SaveBuildSettingsCommand = {
+    userId: string;
+    projectId: string;
+    serviceId: string;
+    config: BuildConfig;
+    variables?: EnvVar[];
+};
+
 export interface CreateWebServiceRequest {
     service: GenericService;
     config: WebService;

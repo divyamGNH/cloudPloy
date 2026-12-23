@@ -1,26 +1,27 @@
-import { createNewService } from "../repositories/serviceRepo.js";
+import { db } from "../db/db.js";
+import { withTransaction } from "../db/query.js";
+import { appError } from "../errors/appError.js";
+import { getAllDeployments, getRecentProjectDeployments, hasActiveDeployment } from "../repositories/deployementsRepo.js";
 import { createStaticSite, updateStaticSite } from "../repositories/staticSiteRepo.js";
 import { createWebService, updateWebService } from "../repositories/webServicesRepo.js";
-import { createEnvironmentVariables } from "../repositories/environmentVariablesRepo.js";
+import { createEnvironmentVariables, getEnvironmentVariables } from "../repositories/environmentVariablesRepo.js";
+import { getProjectFromProjectId, lockOwnedProject } from "../repositories/projectRepo.js";
+import {
+    createNewService,
+    getOwnedService,
+    getProjectServiceSummaries,
+    lockOwnedService,
+    moveServiceToProject,
+} from "../repositories/serviceRepo.js";
 import type { DB } from "../db/query.js";
 import type { Service, ServiceType } from "../types/db.js";
-import type { EnvVar } from "../types/serviceTypes.js";
-
-export type BuildConfig = {
-    githubUrl: string;
-    branch: string;
-    rootDirectory: string;
-    buildCommand: string;
-    publishDirectory: string;
-    startCommand: string;
-    runtime: string;
-};
+import type { BuildConfig, EnvVar } from "../types/serviceTypes.js";
 
 export async function createConfiguredService(
     db: DB, projectId: string, serviceName: string, kind: ServiceType, config: BuildConfig, region: string, variables: EnvVar[],
 ): Promise<Service> {
     const service: Service | undefined = await createNewService(db, serviceName, kind, "active", projectId);
-    if (!service) throw new Error("Could not create service");
+    if (!service) throw appError("INTERNAL_ERROR");
     if (kind === "static_site") {
         await createStaticSite(db, service.service_id, config.githubUrl, config.branch, config.rootDirectory || null,
             config.buildCommand, config.publishDirectory);
@@ -39,4 +40,67 @@ export async function updateBuildSettings(db: DB, service: Service, config: Buil
     }
     return updateWebService(db, service.service_id, config.githubUrl, config.runtime, config.branch, region,
         config.rootDirectory || null, config.buildCommand, config.startCommand);
+}
+
+export async function moveProjectService(command: {
+    userId: string;
+    projectId: string;
+    serviceId: string;
+    targetProjectId: string;
+}) {
+    const { userId, projectId, serviceId, targetProjectId } = command;
+    try {
+        return await withTransaction(db, async (client) => {
+            const service = await lockOwnedService(client, serviceId, userId);
+            const target = await lockOwnedProject(client, targetProjectId, userId, "key_share");
+            if (!service || service.project_id !== projectId || !target) throw appError("SERVICE_NOT_FOUND");
+            if (await hasActiveDeployment(client, serviceId)) throw appError("SERVICE_BUSY");
+            await moveServiceToProject(client, serviceId, targetProjectId);
+            return { projectId: targetProjectId, serviceId };
+        });
+    } catch (error) {
+        if (typeof error === "object" && error && "code" in error && error.code === "23505") {
+            throw appError("RESOURCE_CONFLICT", error);
+        }
+        throw error;
+    }
+}
+
+async function requireOwnedProject(userId: string, projectId: string) {
+    const project = await getProjectFromProjectId(db, projectId, userId);
+    if (!project) throw appError("PROJECT_NOT_FOUND");
+    return project;
+}
+
+export async function requireOwnedService(userId: string, serviceId: string, projectId?: string) {
+    const service = await getOwnedService(db, serviceId, userId);
+    if (!service || (projectId && service.project_id !== projectId)) throw appError("SERVICE_NOT_FOUND");
+    return service;
+}
+
+export async function getProjectServices(userId: string, projectId: string) {
+    await requireOwnedProject(userId, projectId);
+    return getProjectServiceSummaries(db, projectId, userId);
+}
+
+export async function getProjectActivity(userId: string, projectId: string) {
+    await requireOwnedProject(userId, projectId);
+    return getRecentProjectDeployments(db, projectId, userId);
+}
+
+export async function getProjectService(userId: string, projectId: string, serviceId: string) {
+    const [service] = await getProjectServiceSummaries(db, projectId, userId, serviceId);
+    if (!service) throw appError("SERVICE_NOT_FOUND");
+    return { service, deployments: await getAllDeployments(db, serviceId) };
+}
+
+export async function getProjectServiceBuildVariables(userId: string, projectId: string, serviceId: string) {
+    const service = await requireOwnedService(userId, serviceId, projectId);
+    const variables = await getEnvironmentVariables(db, service.service_id);
+    return variables.map(({ env_key, env_val }) => ({ key: env_key, value: env_val }));
+}
+
+export async function getProjectServiceType(userId: string, projectId: string, serviceId: string) {
+    const service = await requireOwnedService(userId, serviceId, projectId);
+    return service.type;
 }

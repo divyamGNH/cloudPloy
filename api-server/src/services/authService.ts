@@ -4,16 +4,17 @@ import { createUser, getUserByEmail } from "../repositories/userRepo.js";
 import { generateAccessToken, generateRefreshToken, parseRefreshToken } from "../jwt/jwt.js";
 import type { LoginReq, SignupReq, LoginRes, SignupRes, RefreshRes } from "../types/authTypes.js";
 import type { User } from "../types/db.js";
+import { appError } from "../errors/appError.js";
 
 const ACCESS_TTL = 15 * 60;
 const REFRESH_TTL = 7 * 24 * 60 * 60;
 
 export const login = async (req: LoginReq): Promise<LoginRes> => {
   const user = await getUserByEmail(db, req.email);
-  if (!user) throw new Error("invalid credentials");
+  if (!user) throw appError("INVALID_CREDENTIALS");
 
   const valid = await bcrypt.compare(req.password, user.password_hash);
-  if (!valid) throw new Error("invalid credentials");
+  if (!valid) throw appError("INVALID_CREDENTIALS");
 
   const accessToken = generateAccessToken(user.user_id, ACCESS_TTL);
   const refreshToken = generateRefreshToken(user.user_id, REFRESH_TTL);
@@ -53,7 +54,12 @@ export const signup = async (req: SignupReq): Promise<SignupRes> => {
 };
 
 export const refresh = async (refreshToken: string): Promise<RefreshRes & { accessTTL: number }> => {
-  const claims = parseRefreshToken(refreshToken);
+  let claims;
+  try {
+    claims = parseRefreshToken(refreshToken);
+  } catch (error) {
+    throw appError("INVALID_TOKEN", error);
+  }
   const accessToken = generateAccessToken(claims.userId, ACCESS_TTL);
 
   return {

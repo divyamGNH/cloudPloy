@@ -1,6 +1,7 @@
 import { Pool, type PoolConfig } from "pg"
 import { cfg } from "../config/config.js";
 
+// Create a pool.
 const config : PoolConfig = {
     connectionString : cfg.databaseUrl,
     max : 10,

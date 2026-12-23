@@ -63,6 +63,34 @@ export async function getRunningDeployments(db: DB): Promise<OwnedDeployment[]> 
     return result.rows;
 }
 
+export async function hasActiveDeployment(db: DB, serviceId: string) {
+    const result = await query(db, `
+        SELECT 1 FROM deployments
+        WHERE service_id = $1
+          AND deployment_status IN ('queued', 'building', 'deploying')
+        LIMIT 1;
+    `, [serviceId]);
+    return Boolean(result.rowCount);
+}
+
+export async function hasDeploymentForCommit(db: DB, serviceId: string, commitSha: string) {
+    const result = await query(db, `
+        SELECT 1 FROM deployments
+        WHERE service_id = $1 AND commit_sha = $2
+        LIMIT 1;
+    `, [serviceId, commitSha]);
+    return Boolean(result.rowCount);
+}
+
+export async function lockDeployment(db: DB, deploymentId: string) {
+    const result = await query<Deployment>(db, `
+        SELECT * FROM deployments
+        WHERE deployment_id = $1
+        FOR UPDATE;
+    `, [deploymentId]);
+    return result.rows[0];
+}
+
 export async function finishDeploymentBuild(
     db: DB,
     deploymentId: string,
@@ -91,6 +119,112 @@ export async function markStaticArtifactUploaded(db: DB, deploymentId: string, a
         RETURNING *;
     `, [deploymentId, artifactUri]);
     return result.rows[0] as Deployment | undefined;
+}
+
+export async function markImageReadyForDeployment(db: DB, deploymentId: string, imageUri: string) {
+    const result = await query<Deployment>(db, `
+        UPDATE deployments
+        SET deployment_status = 'deploying', image_uri = $2, updated_at = NOW(), build_exit_code = 0
+        WHERE deployment_id = $1 AND deployment_status = 'building'
+        RETURNING *;
+    `, [deploymentId, imageUri]);
+    return result.rows[0];
+}
+
+export async function cancelDeployment(db: DB, deploymentId: string) {
+    const result = await query<Deployment>(db, `
+        UPDATE deployments
+        SET deployment_status = 'cancelled', updated_at = NOW()
+        WHERE deployment_id = $1
+        RETURNING *;
+    `, [deploymentId]);
+    return result.rows[0];
+}
+
+export async function setRuntimeTaskDefinition(db: DB, deploymentId: string, taskDefinitionArn: string) {
+    const result = await query<Deployment>(db, `
+        UPDATE deployments
+        SET runtime_task_definition_arn = $2
+        WHERE deployment_id = $1
+        RETURNING *;
+    `, [deploymentId, taskDefinitionArn]);
+    return result.rows[0];
+}
+
+export async function setRuntimeTask(db: DB, deploymentId: string, taskArn: string) {
+    const result = await query<Deployment>(db, `
+        UPDATE deployments
+        SET runtime_task_arn = $2
+        WHERE deployment_id = $1
+        RETURNING *;
+    `, [deploymentId, taskArn]);
+    return result.rows[0];
+}
+
+export async function setRuntimeUrl(db: DB, deploymentId: string, runtimeUrl: string) {
+    const result = await query<Deployment>(db, `
+        UPDATE deployments
+        SET runtime_url = $2
+        WHERE deployment_id = $1
+        RETURNING *;
+    `, [deploymentId, runtimeUrl]);
+    return result.rows[0];
+}
+
+export type RetirableWebTask = Pick<Deployment, "deployment_id" | "runtime_task_arn" | "runtime_task_definition_arn"> & {
+    runtime_task_definition_arn: string;
+};
+
+export async function getRetirableWebTasks(db: DB, limit = 10): Promise<RetirableWebTask[]> {
+    const result = await query<RetirableWebTask>(db, `
+        SELECT d.deployment_id, d.runtime_task_arn, d.runtime_task_definition_arn
+        FROM deployments d LEFT JOIN current_deployments c ON c.deployment_id = d.deployment_id
+        WHERE d.runtime_task_definition_arn IS NOT NULL AND d.runtime_retired_at IS NULL
+          AND d.deployment_status IN ('live', 'failed', 'cancelled') AND c.deployment_id IS NULL
+        ORDER BY d.created_at
+        LIMIT $1;
+    `, [limit]);
+    return result.rows;
+}
+
+export async function markRuntimeRetired(db: DB, deploymentId: string) {
+    await query(db, `
+        UPDATE deployments SET runtime_retired_at = NOW()
+        WHERE deployment_id = $1;
+    `, [deploymentId]);
+}
+
+export type CurrentWebRuntimeTask = Pick<Deployment, "deployment_id" | "service_id" | "runtime_task_arn"> & {
+    runtime_task_arn: string;
+};
+
+export async function getCurrentWebRuntimeTasks(db: DB, clusterArn: string, limit = 20): Promise<CurrentWebRuntimeTask[]> {
+    const result = await query<CurrentWebRuntimeTask>(db, `
+        SELECT d.deployment_id, d.service_id, d.runtime_task_arn
+        FROM deployments d JOIN current_deployments c USING (deployment_id)
+        WHERE d.runtime_task_arn IS NOT NULL AND d.ecs_cluster_arn = $1
+          AND (d.runtime_checked_at IS NULL OR d.runtime_checked_at < NOW() - INTERVAL '30 seconds')
+        ORDER BY d.runtime_checked_at NULLS FIRST, d.deployment_id
+        LIMIT $2;
+    `, [clusterArn, limit]);
+    return result.rows;
+}
+
+export async function markRuntimeChecked(db: DB, deploymentId: string) {
+    await query(db, `
+        UPDATE deployments SET runtime_checked_at = NOW()
+        WHERE deployment_id = $1;
+    `, [deploymentId]);
+}
+
+export async function failRuntimeDeployment(db: DB, deploymentId: string, reason: string) {
+    const result = await query<Deployment>(db, `
+        UPDATE deployments
+        SET deployment_status = 'failed', error_message = $2, updated_at = NOW()
+        WHERE deployment_id = $1
+        RETURNING *;
+    `, [deploymentId, reason]);
+    return result.rows[0];
 }
 
 type DeploymentArtifact =

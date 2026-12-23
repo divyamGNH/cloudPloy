@@ -2,6 +2,8 @@ import { type Project } from "../types/db.js";
 import { type DB, query } from "../db/query.js";
 import { randomUUID } from "node:crypto";
 
+export type ProjectLock = "update" | "key_share";
+
 export async function createProject(db: DB, userId: string, projectName: string) {
 
     const projectId: string = randomUUID()
@@ -36,6 +38,41 @@ export async function getProjectFromProjectId(db: DB, projectId: string, userId:
 
     const result = await query<Project>(db, sql, [projectId, userId]);
     return result.rows[0];
+}
+
+export async function lockOwnedProject(db: DB, projectId: string, userId: string, lock: ProjectLock) {
+    const clause = lock === "update" ? "FOR UPDATE" : "FOR KEY SHARE";
+    const result = await query<Project>(db, `
+        SELECT * FROM projects
+        WHERE project_id = $1 AND user_id = $2
+        ${clause};
+    `, [projectId, userId]);
+    return result.rows[0];
+}
+
+export async function lockQuickDeploymentScope(db: DB, userId: string) {
+    await query(db, "SELECT pg_advisory_xact_lock(hashtext($1))", [`cloudploy-quick:${userId}`]);
+}
+
+export async function getProjectByName(db: DB, userId: string, projectName: string) {
+    const result = await query<Project>(db, `
+        SELECT * FROM projects
+        WHERE user_id = $1 AND project_name = $2
+        ORDER BY created_at, project_id
+        LIMIT 1;
+    `, [userId, projectName]);
+    return result.rows[0];
+}
+
+export async function projectHasActiveResources(db: DB, projectId: string) {
+    const result = await query(db, `
+        SELECT 1 FROM deployments d JOIN services s USING(service_id)
+        WHERE s.project_id = $1
+          AND (d.deployment_status IN ('queued', 'building', 'deploying')
+            OR (d.runtime_task_definition_arn IS NOT NULL AND d.runtime_retired_at IS NULL))
+        LIMIT 1;
+    `, [projectId]);
+    return Boolean(result.rowCount);
 }
 
 export async function deleteProject(db: DB, projectId: string, userId: string) {

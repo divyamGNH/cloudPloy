@@ -10,9 +10,11 @@ import projectRouter from "./routes/projectRoutes.js";
 import serviceRouter from "./routes/serviceRoutes.js";
 import { getDeploymentDetails, getStaticDeploymentStatus } from "./controllers/deploymentController.js";
 import { getDeploymentLogs } from "./controllers/deploymentLogsController.js";
-import { githubPush, startGithubPushWorker } from "./controllers/githubPushController.js";
-import { startDeploymentReconciler } from "./services/deploymentService.js";
+import { githubPush } from "./controllers/githubPushController.js";
+import { startGithubPushWorker } from "./jobs/githubPushWorker.js";
+import { startDeploymentReconciler } from "./jobs/deploymentReconciler.js";
 import { requireAuth } from "./middlewares/auth.js"
+import { errorHandler, notFoundHandler } from "./middlewares/errorHandler.js";
 
 const app = express();
 
@@ -36,6 +38,9 @@ app.get("/deployments/:deploymentId/logs", requireAuth, getDeploymentLogs);
 
 // Older static builders still call this endpoint. Status comes from ECS instead.
 app.post("/deploymentComplete", (_req, res) => res.sendStatus(204));
+
+app.use(notFoundHandler);
+app.use(errorHandler);
 
 app.listen(cfg.server.port, () => {
   startDeploymentReconciler();

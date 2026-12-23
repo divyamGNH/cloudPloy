@@ -5,9 +5,23 @@ import type { PoolClient } from "pg";
 import { cfg } from "../config/config.js";
 import { createECSClient } from "../config/ecsClient.js";
 import { db } from "../db/db.js";
-import { createOrUpdateCurrentDeployment } from "../repositories/currentDeployemntRepo.js";
-import { finishDeploymentBuild, getDeployment, type OwnedDeployment } from "../repositories/deployementsRepo.js";
-import { updateDeploymentUrl } from "../repositories/serviceRepo.js";
+import { withTransaction } from "../db/query.js";
+import { createOrUpdateCurrentDeployment, removeCurrentDeployment } from "../repositories/currentDeployemntRepo.js";
+import {
+    failRuntimeDeployment,
+    finishDeploymentBuild,
+    getCurrentWebRuntimeTasks,
+    getDeployment,
+    getRetirableWebTasks,
+    lockDeployment,
+    markRuntimeChecked,
+    markRuntimeRetired,
+    setRuntimeTask,
+    setRuntimeTaskDefinition,
+    setRuntimeUrl,
+    type OwnedDeployment,
+} from "../repositories/deployementsRepo.js";
+import { lockService, updateDeploymentUrl } from "../repositories/serviceRepo.js";
 import type { Deployment } from "../types/db.js";
 
 const container = "app";
@@ -16,20 +30,11 @@ const runtime = cfg.webRuntime;
 const ec2 = builder.region ? new EC2Client({ region: builder.region }) : null;
 
 async function lockRun<T>(id: string, action: (client: PoolClient, row: Deployment) => Promise<T>) {
-    const client = await db.connect();
-    try {
-        await client.query("BEGIN");
-        const locked = await client.query<Deployment>("SELECT * FROM deployments WHERE deployment_id = $1 FOR UPDATE", [id]);
-        const row = locked.rows[0];
+    return withTransaction(db, async (client) => {
+        const row = await lockDeployment(client, id);
         const result = row?.deployment_status === "deploying" ? await action(client, row) : undefined;
-        await client.query("COMMIT");
         return result;
-    } catch (error) {
-        await client.query("ROLLBACK");
-        throw error;
-    } finally {
-        client.release();
-    }
+    });
 }
 
 async function runtimeTask(run: OwnedDeployment) {
@@ -61,7 +66,7 @@ async function runtimeTask(run: OwnedDeployment) {
         }));
         const arn = response.taskDefinition?.taskDefinitionArn;
         if (!arn) throw new Error("ECS did not register the web task definition");
-        await client.query("UPDATE deployments SET runtime_task_definition_arn = $2 WHERE deployment_id = $1", [id, arn]);
+        await setRuntimeTaskDefinition(client, id, arn);
         return arn;
     });
     if (!definition) return;
@@ -77,7 +82,7 @@ async function runtimeTask(run: OwnedDeployment) {
         }));
         const arn = response.tasks?.[0]?.taskArn;
         if (!arn) throw new Error(response.failures?.[0]?.reason || "ECS did not start the web task");
-        await client.query("UPDATE deployments SET runtime_task_arn = $2 WHERE deployment_id = $1", [id, arn]);
+        await setRuntimeTask(client, id, arn);
         return arn;
     });
 }
@@ -106,23 +111,15 @@ export async function advanceWebRuntime(run: OwnedDeployment): Promise<OwnedDepl
                 await health.body?.cancel();
                 if (!health.ok) return run;
                 // Lock the service before the deployment, matching static promotion and moves.
-                const client = await db.connect();
-                try {
-                    await client.query("BEGIN");
-                    await client.query("SELECT service_id FROM services WHERE service_id = $1 FOR NO KEY UPDATE", [run.service_id]);
+                await withTransaction(db, async (client) => {
+                    await lockService(client, run.service_id);
                     const finished = await finishDeploymentBuild(client, id, "live", null, 0, null);
                     if (finished) {
-                        await client.query("UPDATE deployments SET runtime_url = $2 WHERE deployment_id = $1", [id, url]);
+                        await setRuntimeUrl(client, id, url);
                         await createOrUpdateCurrentDeployment(client, run.service_id, id);
                         await updateDeploymentUrl(client, run.service_id, url);
                     }
-                    await client.query("COMMIT");
-                } catch (error) {
-                    await client.query("ROLLBACK");
-                    throw error;
-                } finally {
-                    client.release();
-                }
+                });
             }
         }
     } catch (error) {
@@ -135,13 +132,7 @@ export async function advanceWebRuntime(run: OwnedDeployment): Promise<OwnedDepl
 
 export async function retireUnusedWebTasks() {
     if (!builder.cluster || !builder.region) return;
-    const { rows } = await db.query<{ deployment_id: string; runtime_task_arn: string | null; runtime_task_definition_arn: string }>(`
-        SELECT d.deployment_id, d.runtime_task_arn, d.runtime_task_definition_arn
-        FROM deployments d LEFT JOIN current_deployments c ON c.deployment_id = d.deployment_id
-        WHERE d.runtime_task_definition_arn IS NOT NULL AND d.runtime_retired_at IS NULL
-          AND d.deployment_status IN ('live', 'failed', 'cancelled') AND c.deployment_id IS NULL
-        ORDER BY d.created_at LIMIT 10
-    `);
+    const rows = await getRetirableWebTasks(db);
     const ecs = createECSClient(builder.region);
     for (const row of rows) {
         try {
@@ -149,7 +140,7 @@ export async function retireUnusedWebTasks() {
                 await ecs.send(new StopTaskCommand({ cluster: builder.cluster, task: row.runtime_task_arn, reason: "CloudPloy release retired" }));
             }
             await ecs.send(new DeregisterTaskDefinitionCommand({ taskDefinition: row.runtime_task_definition_arn }));
-            await db.query("UPDATE deployments SET runtime_retired_at = NOW() WHERE deployment_id = $1", [row.deployment_id]);
+            await markRuntimeRetired(db, row.deployment_id);
         } catch (error) {
             console.error(`Could not retire web task for ${row.deployment_id}`, error);
         }
@@ -158,13 +149,7 @@ export async function retireUnusedWebTasks() {
 
 export async function refreshCurrentWebTasks() {
     if (!builder.cluster || !builder.region) return;
-    const { rows } = await db.query<{ deployment_id: string; service_id: string; runtime_task_arn: string }>(`
-        SELECT d.deployment_id, d.service_id, d.runtime_task_arn
-        FROM deployments d JOIN current_deployments c USING (deployment_id)
-        WHERE d.runtime_task_arn IS NOT NULL AND d.ecs_cluster_arn = $1
-          AND (d.runtime_checked_at IS NULL OR d.runtime_checked_at < NOW() - INTERVAL '30 seconds')
-        ORDER BY d.runtime_checked_at NULLS FIRST, d.deployment_id LIMIT 20
-    `, [builder.cluster]);
+    const rows = await getCurrentWebRuntimeTasks(db, builder.cluster);
     if (!rows.length) return;
     const ecs = createECSClient(builder.region);
     const status = await ecs.send(new DescribeTasksCommand({ cluster: builder.cluster, tasks: rows.map((row) => row.runtime_task_arn) }));
@@ -178,24 +163,16 @@ export async function refreshCurrentWebTasks() {
     for (const row of rows) {
         const reason = stopped.get(row.runtime_task_arn);
         if (!reason) {
-            await db.query("UPDATE deployments SET runtime_checked_at = NOW() WHERE deployment_id = $1", [row.deployment_id]);
+            await markRuntimeChecked(db, row.deployment_id);
             continue;
         }
-        const client = await db.connect();
-        try {
-            await client.query("BEGIN");
-            await client.query("SELECT service_id FROM services WHERE service_id = $1 FOR NO KEY UPDATE", [row.service_id]);
-            const removed = await client.query("DELETE FROM current_deployments WHERE service_id = $1 AND deployment_id = $2 RETURNING service_id", [row.service_id, row.deployment_id]);
-            if (removed.rowCount) {
-                await client.query("UPDATE deployments SET deployment_status = 'failed', error_message = $2, updated_at = NOW() WHERE deployment_id = $1", [row.deployment_id, reason]);
+        await withTransaction(db, async (client) => {
+            await lockService(client, row.service_id);
+            const removed = await removeCurrentDeployment(client, row.service_id, row.deployment_id);
+            if (removed) {
+                await failRuntimeDeployment(client, row.deployment_id, reason);
                 await updateDeploymentUrl(client, row.service_id, null);
             }
-            await client.query("COMMIT");
-        } catch (error) {
-            await client.query("ROLLBACK");
-            throw error;
-        } finally {
-            client.release();
-        }
+        });
     }
 }

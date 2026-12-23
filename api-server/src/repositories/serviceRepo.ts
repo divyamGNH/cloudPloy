@@ -80,6 +80,50 @@ export async function getService(db: DB, serviceId: string) {
     return result.rows[0];
 }
 
+export async function getOwnedService(db: DB, serviceId: string, userId: string) {
+    const result = await query<Service>(db, `
+        SELECT s.* FROM services s JOIN projects p USING(project_id)
+        WHERE s.service_id = $1 AND p.user_id = $2;
+    `, [serviceId, userId]);
+    return result.rows[0];
+}
+
+export async function getServiceByProjectAndName(db: DB, projectId: string, serviceName: string) {
+    const result = await query<Service>(db, `
+        SELECT * FROM services
+        WHERE project_id = $1 AND service_name = $2;
+    `, [projectId, serviceName]);
+    return result.rows[0];
+}
+
+export async function lockOwnedService(db: DB, serviceId: string, userId: string) {
+    const result = await query<Service>(db, `
+        SELECT s.* FROM services s JOIN projects p USING(project_id)
+        WHERE s.service_id = $1 AND p.user_id = $2
+        FOR UPDATE OF s FOR KEY SHARE OF p;
+    `, [serviceId, userId]);
+    return result.rows[0];
+}
+
+export async function lockService(db: DB, serviceId: string) {
+    const result = await query<Service>(db, `
+        SELECT * FROM services
+        WHERE service_id = $1
+        FOR NO KEY UPDATE;
+    `, [serviceId]);
+    return result.rows[0];
+}
+
+export async function moveServiceToProject(db: DB, serviceId: string, projectId: string) {
+    const result = await query<Service>(db, `
+        UPDATE services
+        SET project_id = $1, updated_at = NOW()
+        WHERE service_id = $2
+        RETURNING *;
+    `, [projectId, serviceId]);
+    return result.rows[0];
+}
+
 export async function updateServiceName(db: DB, serviceId: string, name: string) {
     const sql = `
         UPDATE services

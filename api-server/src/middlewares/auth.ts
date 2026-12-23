@@ -1,26 +1,24 @@
 import type { Request, Response, NextFunction } from "express";
 import { parseAccessToken } from "../jwt/jwt.js";
+import { appError } from "../errors/appError.js";
 
 export const requireAuth = (req: Request, res: Response, next: NextFunction) => {
   // We store both the tokens in cookies so no Bearer token check.
   const token = req.cookies["access-token"];
 
   if (!token) {
-    res.status(401).json({ message: "Missing access token" });
-    return;
+    return next(appError("AUTH_REQUIRED"));
   }
 
   try {
     const claims = parseAccessToken(token);
     if (!claims) {
-      res.status(401).json({ message: "Invalid token" });
-      return;
+      return next(appError("INVALID_TOKEN"));
     }
 
     req.auth = { userId: claims.userId };
     next();
   } catch (error) {
-    console.error(error);
-    res.status(401).json({ message: "Invalid token" });
+    return next(appError("INVALID_TOKEN", error));
   }
 };

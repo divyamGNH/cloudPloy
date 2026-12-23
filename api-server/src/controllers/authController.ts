@@ -1,63 +1,64 @@
 import type { Request, Response } from "express";
 import * as authService from "../services/authService.js";
-import type { LoginReq, SignupReq, AuthTokens } from "../types/authTypes.js";
+import type { AuthTokens, LoginReq, SignupReq } from "../types/authTypes.js";
+import { record, string } from "../validation/requestValidation.js";
+import { requireUserId } from "./controllerUtils.js";
+import { appError } from "../errors/appError.js";
 
 const sessionCookie = { httpOnly: true, path: "/", sameSite: "lax", secure: false } as const;
-
-const setTokenCookies = (res: Response, tokens: AuthTokens) => {
-  res.cookie("refresh-token", tokens.refreshToken, {
-    ...sessionCookie,
-    maxAge: tokens.refreshTTL * 1000,
-  });
-
-  setAccessCookie(res, tokens.accessToken, tokens.accessTTL);
-};
 
 function setAccessCookie(res: Response, token: string, ttl: number) {
   res.cookie("access-token", token, { ...sessionCookie, maxAge: ttl * 1000 });
 }
 
-export const login = async (req: Request, res: Response) => {
-  const body: LoginReq = req.body;
-  const result = await authService.login(body);
+function setTokenCookies(res: Response, tokens: AuthTokens) {
+  res.cookie("refresh-token", tokens.refreshToken, { ...sessionCookie, maxAge: tokens.refreshTTL * 1000 });
+  setAccessCookie(res, tokens.accessToken, tokens.accessTTL);
+}
+
+function loginRequest(value: unknown): LoginReq {
+  const input = record(value);
+  const email = string(input.email);
+  const password = typeof input.password === "string" ? input.password : "";
+  if (!email || !password) throw appError("INVALID_REQUEST");
+  return { email, password };
+}
+
+function signupRequest(value: unknown): SignupReq {
+  const input = record(value);
+  const name = string(input.name);
+  const email = string(input.email);
+  const password = typeof input.password === "string" ? input.password : "";
+  if (!name || !email || !password) throw appError("INVALID_REQUEST");
+  return { name, email, password };
+}
+
+export async function login(req: Request, res: Response) {
+  const result = await authService.login(loginRequest(req.body));
   setTokenCookies(res, result.tokens);
-  res.status(200).json(result);
-};
+  return res.json(result);
+}
 
-export const signup = async (req: Request, res: Response) => {
-  const body: SignupReq = req.body;
-  const result = await authService.signup(body);
-  res.status(200).json(result);
-};
+export async function signup(req: Request, res: Response) {
+  const result = await authService.signup(signupRequest(req.body));
+  return res.status(201).json(result);
+}
 
-export const logout = (_req: Request, res: Response) => {
+export function logout(_req: Request, res: Response) {
   res.clearCookie("refresh-token", { path: "/" });
   res.clearCookie("access-token", { path: "/" });
-  res.status(200).json({ message: "logged out successfully" });
-};
+  return res.json({ loggedOut: true });
+}
 
-export const me = (req: Request, res: Response) => {
-  const userId = req.auth?.userId;
-  if (!userId) {
-    res.status(401).json({ message: "unauthorized" });
-    return;
-  }
-  res.status(200).json({ authenticated: true, userId });
-};
+export function me(req: Request, res: Response) {
+  return res.json({ authenticated: true, userId: requireUserId(req) });
+}
 
-export const refresh = async (req: Request, res: Response) => {
+export async function refresh(req: Request, res: Response) {
   const token = req.cookies["refresh-token"];
-  if (!token) {
-    res.status(401).json({ message: "missing refresh token" });
-    return;
-  }
-
-  try {
-    const result = await authService.refresh(token);
-    setAccessCookie(res, result.accessToken, result.accessTTL);
-    res.set("Cache-Control", "no-store");
-    res.status(200).json({ accessToken: result.accessToken });
-  } catch {
-    res.status(401).json({ message: "Your session expired. Sign in again." });
-  }
-};
+  if (typeof token !== "string" || !token) throw appError("AUTH_REQUIRED");
+  const result = await authService.refresh(token);
+  setAccessCookie(res, result.accessToken, result.accessTTL);
+  res.set("Cache-Control", "no-store");
+  return res.json({ accessToken: result.accessToken });
+}
