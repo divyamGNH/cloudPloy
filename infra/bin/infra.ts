@@ -1,9 +1,12 @@
 #!/usr/bin/env node
 import * as cdk from 'aws-cdk-lib/core';
+import { DeploymentQueueStack } from '../lib/deployment-queue-stack';
 import { InfraStack } from '../lib/infra-stack';
 import { WebServiceStack } from '../lib/web-service-stack';
 
 const app = new cdk.App();
+new DeploymentQueueStack(app, 'DeploymentQueueStack');
+
 const staticStack = new InfraStack(app, 'InfraStack', {
   /* If you don't specify 'env', this stack will be environment-agnostic.
    * Account/Region-dependent features and context lookups will not work,

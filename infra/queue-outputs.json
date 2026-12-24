@@ -1,0 +1,7 @@
+{
+  "DeploymentQueueStack": {
+    "DeploymentDeadLetterQueueUrl": "https://sqs.ap-southeast-2.amazonaws.com/867762255654/DeploymentQueueStack-DeploymentDeadLetterQueue9CED5B7F-lrgPLLcQfQAT",
+    "DeploymentQueueUrl": "https://sqs.ap-southeast-2.amazonaws.com/867762255654/DeploymentQueueStack-DeploymentQueue1BAF22A4-39mZZMSOd7L7",
+    "DeploymentQueueArn": "arn:aws:sqs:ap-southeast-2:867762255654:DeploymentQueueStack-DeploymentQueue1BAF22A4-39mZZMSOd7L7"
+  }
+}
