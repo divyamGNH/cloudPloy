@@ -1,12 +1,10 @@
 import { DescribeNetworkInterfacesCommand, EC2Client } from "@aws-sdk/client-ec2";
 import { DescribeTasksCommand, DeregisterTaskDefinitionCommand, RegisterTaskDefinitionCommand, RunTaskCommand, StopTaskCommand } from "@aws-sdk/client-ecs";
 import { isIPv4 } from "node:net";
-import type { PoolClient } from "pg";
-import { cfg } from "../config/config.js";
-import { createECSClient } from "../config/ecsClient.js";
-import { db } from "../db/db.js";
-import { withTransaction } from "../db/query.js";
-import { createOrUpdateCurrentDeployment, removeCurrentDeployment } from "../repositories/currentDeployemntRepo.js";
+import { createECSClient } from "./ecsClient.js";
+import { cfg, db } from "./config.js";
+import { withTransaction, type PoolClient } from "@cloudploy/deployment-core/query";
+import { createOrUpdateCurrentDeployment, removeCurrentDeployment } from "@cloudploy/deployment-core/currentDeployemntRepo";
 import {
     failRuntimeDeployment,
     finishDeploymentBuild,
@@ -20,9 +18,9 @@ import {
     setRuntimeTaskDefinition,
     setRuntimeUrl,
     type OwnedDeployment,
-} from "../repositories/deployementsRepo.js";
-import { lockService, updateDeploymentUrl } from "../repositories/serviceRepo.js";
-import type { Deployment } from "../types/db.js";
+} from "@cloudploy/deployment-core/deployementsRepo";
+import { lockService, updateDeploymentUrl } from "@cloudploy/deployment-core/serviceRuntimeRepo";
+import type { Deployment } from "@cloudploy/deployment-core/db-types";
 
 const container = "app";
 const builder = cfg.webBuilder;

@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { type User } from "../types/db.js";
-import { type DB, query } from "../db/query.js";
+import { type DB, query } from "@cloudploy/deployment-core/query";
 
 export async function createUser(db: DB, name : string, email: string, passwordHash: string): Promise<User> {
 

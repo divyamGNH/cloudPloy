@@ -28,15 +28,6 @@ export async function saveDeploymentEcsTask(db: DB, deploymentId: string, taskAr
     return result.rows[0] as Deployment | undefined;
 }
 
-export async function expireUnconfirmedDeployment(db: DB, deploymentId: string) {
-    await query(db, `
-        UPDATE deployments
-        SET deployment_status = 'failed', error_message = 'Builder startup was not confirmed.',
-            finished_at = NOW(), updated_at = NOW()
-        WHERE deployment_id = $1 AND deployment_status = 'queued' AND created_at < NOW() - INTERVAL '5 minutes';
-    `, [deploymentId]);
-}
-
 export type OwnedDeployment = Deployment & { project_id: string; service_type: ServiceType };
 
 export async function getOwnedDeployment(db: DB, deploymentId: string, userId: string) {
@@ -57,7 +48,6 @@ export async function getRunningDeployments(db: DB): Promise<OwnedDeployment[]> 
         JOIN services s ON s.service_id = d.service_id
         WHERE (d.deployment_status = 'building' AND d.ecs_task_arn IS NOT NULL AND d.ecs_cluster_arn IS NOT NULL)
            OR d.deployment_status = 'deploying'
-           OR (d.deployment_status = 'queued' AND d.created_at < NOW() - INTERVAL '5 minutes')
         ORDER BY d.updated_at, d.deployment_id LIMIT 20;
     `);
     return result.rows;

@@ -1,0 +1,74 @@
+{
+  "name": "@cloudploy/deployment-core",
+  "version": "1.0.0",
+  "type": "module",
+  "files": [
+    "dist"
+  ],
+  "exports": {
+    "./config": {
+      "types": "./dist/config.d.ts",
+      "default": "./dist/config.js"
+    },
+    "./pool": {
+      "types": "./dist/db/pool.d.ts",
+      "default": "./dist/db/pool.js"
+    },
+    "./query": {
+      "types": "./dist/db/query.d.ts",
+      "default": "./dist/db/query.js"
+    },
+    "./deployementsRepo": {
+      "types": "./dist/repositories/deployementsRepo.d.ts",
+      "default": "./dist/repositories/deployementsRepo.js"
+    },
+    "./currentDeployemntRepo": {
+      "types": "./dist/repositories/currentDeployemntRepo.d.ts",
+      "default": "./dist/repositories/currentDeployemntRepo.js"
+    },
+    "./serviceRuntimeRepo": {
+      "types": "./dist/repositories/serviceRuntimeRepo.d.ts",
+      "default": "./dist/repositories/serviceRuntimeRepo.js"
+    },
+    "./environmentVariablesRepo": {
+      "types": "./dist/repositories/environmentVariablesRepo.d.ts",
+      "default": "./dist/repositories/environmentVariablesRepo.js"
+    },
+    "./staticSiteRepo": {
+      "types": "./dist/repositories/staticSiteRepo.d.ts",
+      "default": "./dist/repositories/staticSiteRepo.js"
+    },
+    "./webServicesRepo": {
+      "types": "./dist/repositories/webServicesRepo.d.ts",
+      "default": "./dist/repositories/webServicesRepo.js"
+    },
+    "./db-types": {
+      "types": "./dist/types/db.d.ts",
+      "default": "./dist/types/db.js"
+    },
+    "./build-types": {
+      "types": "./dist/types/build.d.ts",
+      "default": "./dist/types/build.js"
+    },
+    "./staticUrl": {
+      "types": "./dist/staticUrl.d.ts",
+      "default": "./dist/staticUrl.js"
+    },
+    "./buildSettings": {
+      "types": "./dist/buildSettings.d.ts",
+      "default": "./dist/buildSettings.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "prepare": "npm run build"
+  },
+  "dependencies": {
+    "@types/pg": "^8.20.0",
+    "pg": "^8.21.0"
+  },
+  "devDependencies": {
+    "@types/node": "^25.9.2",
+    "typescript": "^6.0.3"
+  }
+}

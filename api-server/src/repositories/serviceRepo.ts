@@ -1,5 +1,5 @@
 import { type Service } from "../types/db.js";
-import { type DB, query } from "../db/query.js";
+import { type DB, query } from "@cloudploy/deployment-core/query";
 import { randomUUID } from "node:crypto";
 
 export async function createNewService(
@@ -69,16 +69,7 @@ export async function getProjectServiceSummaries(db: DB, projectId: string, user
     return result.rows;
 }
 
-export async function getService(db: DB, serviceId: string) {
-    const sql = `
-        SELECT *
-        FROM services
-        WHERE service_id = $1;
-    `;
 
-    const result = await query<Service>(db, sql, [serviceId]);
-    return result.rows[0];
-}
 
 export async function getOwnedService(db: DB, serviceId: string, userId: string) {
     const result = await query<Service>(db, `
@@ -105,14 +96,7 @@ export async function lockOwnedService(db: DB, serviceId: string, userId: string
     return result.rows[0];
 }
 
-export async function lockService(db: DB, serviceId: string) {
-    const result = await query<Service>(db, `
-        SELECT * FROM services
-        WHERE service_id = $1
-        FOR NO KEY UPDATE;
-    `, [serviceId]);
-    return result.rows[0];
-}
+
 
 export async function moveServiceToProject(db: DB, serviceId: string, projectId: string) {
     const result = await query<Service>(db, `
@@ -160,14 +144,4 @@ export async function deleteService(db: DB, serviceId: string) {
     return result.rows[0];
 }
 
-export async function updateDeploymentUrl(db: DB, serviceId: string, deploymentUrl: string | null) {
-    const sql = `
-        UPDATE services
-        SET deployment_url = $1
-        WHERE service_id = $2
-        RETURNING *;
-    `;
-
-    const result = await query<Service>(db, sql, [deploymentUrl, serviceId]);
-    return result.rows[0];
-}
+export { getService, lockService, updateDeploymentUrl } from "@cloudploy/deployment-core/serviceRuntimeRepo";

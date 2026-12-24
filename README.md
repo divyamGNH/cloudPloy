@@ -42,10 +42,10 @@ GitHub URL submitted → API processes request → Build container clones code
 ```
 frontend/                   # React UI – GitHub URL input & status
 api-server/                 # Main orchestrator – handles deployment requests
-build-server/              # Compiles your code (npm install/build)
-backend-build-server/      # Creates Docker images
+builders/frontend-builder/ # Compiles static sites (npm install/build)
+builders/backend-builder/  # Creates Docker images for web services
 reverse-proxy-service/     # Routes traffic to live deployments
-railpacks-tester/          # Example test applications
+testers/railpacks-tester/  # Example applications for local development
 ```
 
 ## Deployment Flow
@@ -110,8 +110,8 @@ npm install && npm start
 
 Build Docker images:
 ```bash
-docker build -t cloudploy-build-server ./build-server
-docker build -t cloudploy-backend-build-server ./backend-build-server
+docker build -t cloudploy-build-server ./builders/frontend-builder
+docker build -t cloudploy-backend-build-server ./builders/backend-builder
 ```
 
 Push to ECR:
