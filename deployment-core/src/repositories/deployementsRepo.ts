@@ -151,6 +151,12 @@ export async function setRuntimeTask(db: DB, deploymentId: string, taskArn: stri
     return result.rows[0];
 }
 
+export async function setRuntimeService(db: DB, deploymentId: string, serviceArn: string) {
+    await query(db, `
+        UPDATE deployments SET runtime_service_arn = $2 WHERE deployment_id = $1;
+    `, [deploymentId, serviceArn]);
+}
+
 export async function setRuntimeUrl(db: DB, deploymentId: string, runtimeUrl: string) {
     const result = await query<Deployment>(db, `
         UPDATE deployments
@@ -161,13 +167,13 @@ export async function setRuntimeUrl(db: DB, deploymentId: string, runtimeUrl: st
     return result.rows[0];
 }
 
-export type RetirableWebTask = Pick<Deployment, "deployment_id" | "runtime_task_arn" | "runtime_task_definition_arn"> & {
+export type RetirableWebTask = Pick<Deployment, "deployment_id" | "service_id" | "runtime_task_arn" | "runtime_service_arn"> & {
     runtime_task_definition_arn: string;
 };
 
 export async function getRetirableWebTasks(db: DB, limit = 10): Promise<RetirableWebTask[]> {
     const result = await query<RetirableWebTask>(db, `
-        SELECT d.deployment_id, d.runtime_task_arn, d.runtime_task_definition_arn
+        SELECT d.deployment_id, d.service_id, d.runtime_task_arn, d.runtime_service_arn, d.runtime_task_definition_arn
         FROM deployments d LEFT JOIN current_deployments c ON c.deployment_id = d.deployment_id
         WHERE d.runtime_task_definition_arn IS NOT NULL AND d.runtime_retired_at IS NULL
           AND d.deployment_status IN ('live', 'failed', 'cancelled') AND c.deployment_id IS NULL
@@ -184,13 +190,13 @@ export async function markRuntimeRetired(db: DB, deploymentId: string) {
     `, [deploymentId]);
 }
 
-export type CurrentWebRuntimeTask = Pick<Deployment, "deployment_id" | "service_id" | "runtime_task_arn"> & {
+export type CurrentWebRuntimeTask = Pick<Deployment, "deployment_id" | "service_id" | "runtime_service_arn" | "runtime_task_definition_arn"> & {
     runtime_task_arn: string;
 };
 
 export async function getCurrentWebRuntimeTasks(db: DB, clusterArn: string, limit = 20): Promise<CurrentWebRuntimeTask[]> {
     const result = await query<CurrentWebRuntimeTask>(db, `
-        SELECT d.deployment_id, d.service_id, d.runtime_task_arn
+        SELECT d.deployment_id, d.service_id, d.runtime_task_arn, d.runtime_service_arn, d.runtime_task_definition_arn
         FROM deployments d JOIN current_deployments c USING (deployment_id)
         WHERE d.runtime_task_arn IS NOT NULL AND d.ecs_cluster_arn = $1
           AND (d.runtime_checked_at IS NULL OR d.runtime_checked_at < NOW() - INTERVAL '30 seconds')

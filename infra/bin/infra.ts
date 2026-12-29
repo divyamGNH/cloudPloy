@@ -2,10 +2,15 @@
 import * as cdk from 'aws-cdk-lib/core';
 import { DeploymentQueueStack } from '../lib/deployment-queue-stack';
 import { InfraStack } from '../lib/infra-stack';
+import { WebRuntimeAlbStack } from '../lib/web-runtime-alb-stack';
 import { WebServiceStack } from '../lib/web-service-stack';
 
 const app = new cdk.App();
 new DeploymentQueueStack(app, 'DeploymentQueueStack');
+
+if (String(app.node.tryGetContext('enableWebRuntimeAlb')) === 'true') {
+  new WebRuntimeAlbStack(app, 'WebRuntimeAlbStack');
+}
 
 const staticStack = new InfraStack(app, 'InfraStack', {
   /* If you don't specify 'env', this stack will be environment-agnostic.

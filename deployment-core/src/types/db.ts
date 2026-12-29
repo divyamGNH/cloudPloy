@@ -76,6 +76,7 @@ export interface Deployment {
     build_log_stream: string | null;
     runtime_task_arn: string | null;
     runtime_task_definition_arn: string | null;
+    runtime_service_arn: string | null;
     runtime_url: string | null;
     commit_sha: string;
     deployment_status: DeploymentStatus;

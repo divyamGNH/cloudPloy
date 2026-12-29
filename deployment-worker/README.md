@@ -6,4 +6,6 @@ Run `npm ci` in `deployment-core` to install and build the shared package. Then 
 
 The API inserts a queued deployment in PostgreSQL. The worker dispatches that row to SQS and processes the deployment ID. An ECS client token and a PostgreSQL row lock protect the builder launch on redelivery. Status endpoints read PostgreSQL.
 
+Each web app runs as an ECS service with one desired task. Later deployments update the same service. Apply the web runtime service migration before starting the worker, and allow its AWS identity to call `ecs:CreateService`, `ecs:UpdateService`, `ecs:DescribeServices`, `ecs:ListTasks`, and `ecs:DeleteService` on the runtime cluster in addition to the existing task and task-definition permissions. The preview URL uses the healthy task's public IP, so it can change when ECS replaces the task. **Stop web service** schedules the ECS service for cleanup.
+
 The local dependency points to `../deployment-core`. If the package moves to its own GitHub repo, substitute a tagged Git dependency in both consumers.
