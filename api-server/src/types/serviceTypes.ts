@@ -25,20 +25,8 @@ export interface StaticSite {
     autoDeploy?: boolean;
 }
 
-export interface EnvVar {
-    key: string;
-    value: string;
-}
-
-export type BuildConfig = {
-    githubUrl: string;
-    branch: string;
-    rootDirectory: string;
-    buildCommand: string;
-    publishDirectory: string;
-    startCommand: string;
-    runtime: string;
-};
+import type { BuildConfig, EnvVar } from "@cloudploy/deployment-core/build-types";
+export type { BuildConfig, EnvVar } from "@cloudploy/deployment-core/build-types";
 
 export type CreateServiceDeploymentCommand = {
     userId: string;

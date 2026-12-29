@@ -1,4 +1,4 @@
-import { type DB, query } from "../db/query.js";
+import { type DB, query } from "@cloudploy/deployment-core/query";
 import type { ServiceType } from "../types/db.js";
 
 export async function setGithubHookEnabled(db: DB, serviceId: string, enabled: boolean) {

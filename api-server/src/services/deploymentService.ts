@@ -1,16 +1,15 @@
 import { createHash } from "node:crypto";
 import { db } from "../db/db.js";
-import { withTransaction } from "../db/query.js";
+import { withTransaction, type PoolClient } from "@cloudploy/deployment-core/query";
 import { appError } from "../errors/appError.js";
-import { builderLogLocation, builderRegion, ensureBuilderAvailable, startBuilderTask } from "../infrastructure/ecs/builderTask.js";
+import { getSavedBuildConfig } from "@cloudploy/deployment-core/buildSettings";
+import { webBuilderAvailable } from "@cloudploy/deployment-core/config";
+import { cfg } from "../config/config.js";
 import { resolveCommit } from "../infrastructure/git/githubRepository.js";
 import { createProject, getProjectByName, getProjectFromProjectId, lockOwnedProject, lockQuickDeploymentScope } from "../repositories/projectRepo.js";
 import { getServiceByProjectAndName, lockOwnedService, updateDeploymentUrl } from "../repositories/serviceRepo.js";
-import { getStaticSite } from "../repositories/staticSiteRepo.js";
-import { getWebService } from "../repositories/webServicesRepo.js";
-import { createEnvironmentVariables, deleteAllEnvironmentVariables, getEnvironmentVariables } from "../repositories/environmentVariablesRepo.js";
+import { createEnvironmentVariables, deleteAllEnvironmentVariables } from "@cloudploy/deployment-core/environmentVariablesRepo";
 import { createConfiguredService, requireOwnedService, updateBuildSettings } from "./serviceService.js";
-import type { PoolClient } from "pg";
 import type {
     BuildConfig,
     CreateServiceDeploymentCommand,
@@ -20,29 +19,17 @@ import type {
     QuickDeploymentCommand,
     SaveBuildSettingsCommand,
 } from "../types/serviceTypes.js";
-import { removeCurrentDeployment } from "../repositories/currentDeployemntRepo.js";
+import { removeCurrentDeployment } from "@cloudploy/deployment-core/currentDeployemntRepo";
 import { isGithubHookEnabled } from "../repositories/githubPushRepo.js";
-import * as runs from "../repositories/deployementsRepo.js";
+import * as runs from "@cloudploy/deployment-core/deployementsRepo";
 import type { Deployment, Service, ServiceType } from "../types/db.js";
 
-async function savedConfig(service: Service): Promise<BuildConfig> {
-    if (service.type === "static_site") {
-        const site = await getStaticSite(db, service.service_id);
-        if (!site) throw appError("BUILD_SETTINGS_MISSING");
-        return {
-            githubUrl: site.github_url, branch: site.branch, rootDirectory: site.root_directory ?? "",
-            buildCommand: site.build_command, publishDirectory: site.publish_directory,
-            startCommand: "", runtime: "",
-        };
-    }
-    const web = await getWebService(db, service.service_id);
-    if (!web) throw appError("BUILD_SETTINGS_MISSING");
-    return {
-        githubUrl: web.github_url, branch: web.branch, rootDirectory: web.root_directory ?? "",
-        buildCommand: web.build_command, publishDirectory: "",
-        startCommand: web.start_command, runtime: web.language,
-    };
+async function savedConfig(service: Service) {
+    const config = await getSavedBuildConfig(db, service);
+    if (!config) throw appError("BUILD_SETTINGS_MISSING");
+    return config;
 }
+
 async function quickService(client: PoolClient, userId: string, kind: ServiceType, config: BuildConfig, variables: EnvVar[]): Promise<Service> {
     await lockQuickDeploymentScope(client, userId);
     const projectName = "Quick deployments";
@@ -77,28 +64,16 @@ async function ensureServiceIdle(client: PoolClient, serviceId: string) {
     }
 }
 
-async function submitQueuedDeployment(
-    { service, run }: { service: Service; run: Deployment }, config: BuildConfig, variables: EnvVar[],
-) {
-    const ids = { ProjectID: service.project_id, DeploymentID: run.deployment_id, ServiceID: service.service_id };
-    let taskArn: string;
-    let clusterArn: string;
-    try {
-        const response = await startBuilderTask(service, run.deployment_id, config, run.commit_sha, variables);
-        const task = response.tasks?.[0];
-        if (!task?.taskArn || !task.clusterArn) throw new Error(response.failures?.[0]?.reason || "ECS returned no builder task");
-        taskArn = task.taskArn;
-        clusterArn = task.clusterArn;
-    } catch (error) {
-        console.error(`Could not start deployment ${run.deployment_id}:`, error);
-        await runs.finishDeploymentBuild(db, run.deployment_id, "failed", null, null,
-            "ECS could not start the builder.");
-        return ids;
-    }
+function deploymentIds({ service, run }: { service: Service; run: Deployment }) {
+    return { ProjectID: service.project_id, DeploymentID: run.deployment_id, ServiceID: service.service_id };
+}
 
-    const { group, stream } = builderLogLocation(service, taskArn);
-    await runs.saveDeploymentEcsTask(db, run.deployment_id, taskArn, clusterArn, group, group ? stream : undefined);
-    return ids;
+function builderRegion(kind: ServiceType) {
+    return kind === "static_site" ? cfg.staticBuilder.region : cfg.webBuilder.region;
+}
+
+function ensureBuilderAvailable(kind: ServiceType) {
+    if (kind === "web_service" && !webBuilderAvailable(cfg)) throw appError("BUILDER_UNAVAILABLE");
 }
 
 export async function createServiceAndDeploy(command: CreateServiceDeploymentCommand) {
@@ -112,7 +87,7 @@ export async function createServiceAndDeploy(command: CreateServiceDeploymentCom
         const service = await createConfiguredService(client, projectId, serviceName, kind, config, builderRegion(kind), variables);
         return queueDeployment(client, service, commitSha);
     });
-    const ids = await submitQueuedDeployment(queued, config, variables);
+    const ids = deploymentIds(queued);
     return { ...queued.service, ...ids };
 }
 
@@ -167,7 +142,7 @@ async function launchDeployment(
         }
         return queueDeployment(client, service, commitSha);
     });
-    return submitQueuedDeployment(queued, config, variables);
+    return deploymentIds(queued);
 }
 
 export async function createQuickDeployment(command: QuickDeploymentCommand) {
@@ -177,18 +152,14 @@ export async function createQuickDeployment(command: QuickDeploymentCommand) {
 export async function deployExistingService(command: ExistingServiceDeploymentCommand) {
     const service = await requireOwnedService(command.userId, command.serviceId, command.projectId);
     const config = await savedConfig(service);
-    const variables = (await getEnvironmentVariables(db, service.service_id))
-        .map(({ env_key, env_val }) => ({ key: env_key, value: env_val }));
-    return launchDeployment(command.userId, service.type, config, variables, service, command.projectId);
+    return launchDeployment(command.userId, service.type, config, [], service, command.projectId);
 }
 
 export async function deployFromGithubPush(command: GithubDeploymentCommand) {
     const service = await requireOwnedService(command.userId, command.serviceId, command.projectId);
     if (service.type !== command.kind) throw appError("SERVICE_NOT_FOUND");
     const config = await savedConfig(service);
-    const variables = (await getEnvironmentVariables(db, service.service_id))
-        .map(({ env_key, env_val }) => ({ key: env_key, value: env_val }));
-    return launchDeployment(command.userId, service.type, config, variables, service, command.projectId, command.expectedCommit);
+    return launchDeployment(command.userId, service.type, config, [], service, command.projectId, command.expectedCommit);
 }
 
 export async function stopWebRelease(command: { userId: string; projectId: string; serviceId: string }) {

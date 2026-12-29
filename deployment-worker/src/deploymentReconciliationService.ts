@@ -1,22 +1,14 @@
 import { DescribeTasksCommand } from "@aws-sdk/client-ecs";
-import { cfg } from "../config/config.js";
-import { createECSClient } from "../config/ecsClient.js";
-import { db } from "../db/db.js";
-import { withTransaction } from "../db/query.js";
-import { appError } from "../errors/appError.js";
-import { builderRegion, staticBuilderContainer } from "../infrastructure/ecs/builderTask.js";
-import { createOrUpdateCurrentDeployment, hasNewerCurrentDeployment } from "../repositories/currentDeployemntRepo.js";
-import * as runs from "../repositories/deployementsRepo.js";
-import { lockService, updateDeploymentUrl } from "../repositories/serviceRepo.js";
-import type { Deployment } from "../types/db.js";
+import { createECSClient } from "./ecsClient.js";
+import { cfg, db } from "./config.js";
+import { withTransaction } from "@cloudploy/deployment-core/query";
+import { staticUrl } from "@cloudploy/deployment-core/staticUrl";
+import { builderRegion, staticBuilderContainer } from "./builderTask.js";
+import { createOrUpdateCurrentDeployment, hasNewerCurrentDeployment } from "@cloudploy/deployment-core/currentDeployemntRepo";
+import * as runs from "@cloudploy/deployment-core/deployementsRepo";
+import { lockService, updateDeploymentUrl } from "@cloudploy/deployment-core/serviceRuntimeRepo";
+import type { Deployment } from "@cloudploy/deployment-core/db-types";
 import { advanceWebRuntime } from "./webRuntime.js";
-
-export function staticUrl(deployment: runs.OwnedDeployment) {
-  const template = cfg.staticBuilder.deploymentUrlTemplate ?? "http://{project}.{deployment}.localhost:8000";
-  const publishedProject = deployment.s3_artifact_uri?.match(/\/outputs\/Project:([^/]+)\/Deployment:/)?.[1];
-  return template.replaceAll("{project}", publishedProject ?? deployment.project_id)
-    .replaceAll("{deployment}", deployment.deployment_id);
-}
 
 // Promote a static deployment only when a newer release is not already live.
 async function publishStatic(deployment: runs.OwnedDeployment) {
@@ -25,7 +17,7 @@ async function publishStatic(deployment: runs.OwnedDeployment) {
     const finished = await runs.finishDeploymentBuild(client, deployment.deployment_id, "live", deployment.s3_artifact_uri, 0, null);
     if (finished && !await hasNewerCurrentDeployment(client, deployment.service_id, deployment.deployment_id)) {
       await createOrUpdateCurrentDeployment(client, deployment.service_id, deployment.deployment_id);
-      await updateDeploymentUrl(client, deployment.service_id, staticUrl(deployment));
+      await updateDeploymentUrl(client, deployment.service_id, staticUrl(deployment, cfg.staticBuilder.deploymentUrlTemplate));
     }
   });
 }
@@ -38,7 +30,7 @@ async function readLatest(deployment: runs.OwnedDeployment) {
 async function verifyStatic(deployment: runs.OwnedDeployment) {
   if (!cfg.staticBuilder.deploymentUrlTemplate) return true;
   try {
-    const response = await fetch(staticUrl(deployment), { redirect: "manual", signal: AbortSignal.timeout(5_000) });
+    const response = await fetch(staticUrl(deployment, cfg.staticBuilder.deploymentUrlTemplate), { redirect: "manual", signal: AbortSignal.timeout(5_000) });
     await response.body?.cancel();
     return response.ok;
   } catch {
@@ -57,10 +49,6 @@ async function reconcileStaticPublication(deployment: runs.OwnedDeployment) {
 
 // Advance one deployment from its persisted state using the latest ECS state.
 export async function reconcileDeployment(deployment: runs.OwnedDeployment) {
-  if (deployment.deployment_status === "queued" && Date.now() - deployment.created_at.getTime() > 5 * 60 * 1000) {
-    await runs.expireUnconfirmedDeployment(db, deployment.deployment_id);
-    return readLatest(deployment);
-  }
   if (deployment.service_type === "static_site" && deployment.deployment_status === "deploying" && deployment.s3_artifact_uri) {
     return reconcileStaticPublication(deployment);
   }
@@ -75,7 +63,7 @@ export async function reconcileDeployment(deployment: runs.OwnedDeployment) {
     tasks: [deployment.ecs_task_arn],
   }));
   const task = result.tasks?.[0];
-  if (result.failures?.length && !task) throw appError("DEPLOYMENT_STATUS_UNAVAILABLE");
+  if (result.failures?.length && !task) throw new Error("ECS deployment status is temporarily unavailable");
   if (task?.lastStatus !== "STOPPED") return deployment;
 
   const staticSite = deployment.service_type === "static_site";

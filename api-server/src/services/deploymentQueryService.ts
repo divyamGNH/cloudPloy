@@ -1,10 +1,11 @@
 import { setTimeout } from "node:timers/promises";
 import { db } from "../db/db.js";
 import { appError } from "../errors/appError.js";
-import { getAllDeployments, getOwnedDeployment } from "../repositories/deployementsRepo.js";
+import { getAllDeployments, getOwnedDeployment } from "@cloudploy/deployment-core/deployementsRepo";
 import { getOwnedService } from "../repositories/serviceRepo.js";
 import type { ServiceType } from "../types/db.js";
-import { reconcileDeployment, staticUrl } from "./deploymentReconciliationService.js";
+import { staticUrl } from "@cloudploy/deployment-core/staticUrl";
+import { cfg } from "../config/config.js";
 
 async function getRun(userId: string, projectId: string, deploymentId: string, kind: ServiceType) {
   const deployment = await getOwnedDeployment(db, deploymentId, userId);
@@ -15,8 +16,7 @@ async function getRun(userId: string, projectId: string, deploymentId: string, k
 }
 
 export async function getStaticDeploymentStatus(userId: string, projectId: string, deploymentId: string) {
-  const deployment = await getRun(userId, projectId, deploymentId, "static_site");
-  const run = await reconcileDeployment(deployment);
+  const run = await getRun(userId, projectId, deploymentId, "static_site");
   return run.deployment_status === "live" ? "Success"
     : run.deployment_status === "failed" || run.deployment_status === "cancelled" ? "Failed" : "Building";
 }
@@ -31,7 +31,6 @@ export async function waitForBackendDeployment(
   let run = await getRun(userId, projectId, deploymentId, "web_service");
   const deadline = Date.now() + 15 * 60 * 1000;
   while (Date.now() < deadline && !cancelled()) {
-    run = await reconcileDeployment(run);
     if (run.finished_at || run.deployment_status === "cancelled") {
       return {
         success: run.deployment_status === "built" || run.deployment_status === "live",
@@ -57,10 +56,9 @@ export async function listServiceDeployments(userId: string, serviceId: string) 
 export async function getDeploymentDetails(userId: string, deploymentId: string) {
   const run = await getOwnedDeployment(db, deploymentId, userId);
   if (!run) throw appError("DEPLOYMENT_NOT_FOUND");
-  const latest = await reconcileDeployment(run);
   return {
-    ...latest,
-    live_url: latest.deployment_status !== "live" ? null
-      : latest.service_type === "static_site" ? staticUrl(latest) : latest.runtime_url,
+    ...run,
+    live_url: run.deployment_status !== "live" ? null
+      : run.service_type === "static_site" ? staticUrl(run, cfg.staticBuilder.deploymentUrlTemplate) : run.runtime_url,
   };
 }

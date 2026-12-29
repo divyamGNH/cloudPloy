@@ -3,7 +3,8 @@ name: CD Builder Container workflow
 on:
     push :
         paths :
-            - build-server/**
+            - builders/frontend-builder/**
+            - builders/frontend-builder-task-definition.json
     workflow_dispatch:
 
 jobs:
@@ -26,7 +27,7 @@ jobs:
               run: aws ecr get-login-password --region ap-south-1 | docker login --username AWS --password-stdin 801795967285.dkr.ecr.ap-south-1.amazonaws.com
 
             - name: Build docker image
-              run: docker build -t vercelclone ./build-server
+              run: docker build -t vercelclone ./builders/frontend-builder
 
             - name: Tagging the docker image
               run: docker tag vercelclone:latest 801795967285.dkr.ecr.ap-south-1.amazonaws.com/vercelclone:latest
@@ -35,4 +36,4 @@ jobs:
               run: docker push 801795967285.dkr.ecr.ap-south-1.amazonaws.com/vercelclone:latest
 
             - name: Register a new ECS task definition revision
-              run: aws ecs register-task-definition --cli-input-json file://builder-server-task-definition.json 
+              run: aws ecs register-task-definition --cli-input-json file://builders/frontend-builder-task-definition.json

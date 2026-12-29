@@ -12,7 +12,6 @@ import { getDeploymentDetails, getStaticDeploymentStatus } from "./controllers/d
 import { getDeploymentLogs } from "./controllers/deploymentLogsController.js";
 import { githubPush } from "./controllers/githubPushController.js";
 import { startGithubPushWorker } from "./jobs/githubPushWorker.js";
-import { startDeploymentReconciler } from "./jobs/deploymentReconciler.js";
 import { requireAuth } from "./middlewares/auth.js"
 import { errorHandler, notFoundHandler } from "./middlewares/errorHandler.js";
 
@@ -43,7 +42,6 @@ app.use(notFoundHandler);
 app.use(errorHandler);
 
 app.listen(cfg.server.port, () => {
-  startDeploymentReconciler();
   startGithubPushWorker();
   console.log(`Server running on PORT:${cfg.server.port}`);
 });

@@ -2,7 +2,7 @@ import { cfg } from "../config/config.js";
 import { db } from "../db/db.js";
 import { appError } from "../errors/appError.js";
 import { readLogEvents } from "../infrastructure/cloudwatch/logReader.js";
-import { getOwnedDeployment } from "../repositories/deployementsRepo.js";
+import { getOwnedDeployment } from "@cloudploy/deployment-core/deployementsRepo";
 
 export async function getDeploymentLogs(
   userId: string,

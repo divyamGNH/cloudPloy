@@ -1,10 +1,10 @@
 import { db } from "../db/db.js";
-import { withTransaction } from "../db/query.js";
+import { withTransaction } from "@cloudploy/deployment-core/query";
 import { appError } from "../errors/appError.js";
-import { getAllDeployments, getRecentProjectDeployments, hasActiveDeployment } from "../repositories/deployementsRepo.js";
-import { createStaticSite, updateStaticSite } from "../repositories/staticSiteRepo.js";
-import { createWebService, updateWebService } from "../repositories/webServicesRepo.js";
-import { createEnvironmentVariables, getEnvironmentVariables } from "../repositories/environmentVariablesRepo.js";
+import { getAllDeployments, getRecentProjectDeployments, hasActiveDeployment } from "@cloudploy/deployment-core/deployementsRepo";
+import { createStaticSite, updateStaticSite } from "@cloudploy/deployment-core/staticSiteRepo";
+import { createWebService, updateWebService } from "@cloudploy/deployment-core/webServicesRepo";
+import { createEnvironmentVariables, getEnvironmentVariables } from "@cloudploy/deployment-core/environmentVariablesRepo";
 import { getProjectFromProjectId, lockOwnedProject } from "../repositories/projectRepo.js";
 import {
     createNewService,
@@ -13,7 +13,7 @@ import {
     lockOwnedService,
     moveServiceToProject,
 } from "../repositories/serviceRepo.js";
-import type { DB } from "../db/query.js";
+import type { DB } from "@cloudploy/deployment-core/query";
 import type { Service, ServiceType } from "../types/db.js";
 import type { BuildConfig, EnvVar } from "../types/serviceTypes.js";
 

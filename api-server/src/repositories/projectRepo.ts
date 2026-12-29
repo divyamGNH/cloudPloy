@@ -1,5 +1,5 @@
 import { type Project } from "../types/db.js";
-import { type DB, query } from "../db/query.js";
+import { type DB, query } from "@cloudploy/deployment-core/query";
 import { randomUUID } from "node:crypto";
 
 export type ProjectLock = "update" | "key_share";

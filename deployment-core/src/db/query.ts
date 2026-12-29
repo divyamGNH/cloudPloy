@@ -1,5 +1,7 @@
 import { type Pool, type PoolClient } from "pg";
 
+export type { PoolClient } from "pg";
+
 export type DB = Pool | PoolClient;
 
 // for normal query calls no need to pass the executor its default db

@@ -14,8 +14,6 @@
   "type": "module",
   "dependencies": {
     "@aws-sdk/client-cloudwatch-logs": "^3.1019.0",
-    "@aws-sdk/client-ec2": "^3.1019.0",
-    "@aws-sdk/client-ecs": "^3.1019.0",
     "bcrypt": "^6.0.0",
     "cookie-parser": "^1.4.7",
     "cors": "^2.8.6",
@@ -23,8 +21,8 @@
     "express": "^5.2.1",
     "jsonwebtoken": "^9.0.3",
     "nodemon": "^3.1.14",
-    "pg": "^8.21.0",
-    "uuid": "^14.0.1"
+    "uuid": "^14.0.1",
+    "@cloudploy/deployment-core": "file:../deployment-core"
   },
   "devDependencies": {
     "@types/bcrypt": "^6.0.0",
@@ -33,7 +31,6 @@
     "@types/express": "^5.0.6",
     "@types/jsonwebtoken": "^9.0.10",
     "@types/node": "^25.9.2",
-    "@types/pg": "^8.20.0",
     "@types/uuid": "^10.0.0",
     "dbmate": "^2.33.0",
     "tsx": "^4.22.4",

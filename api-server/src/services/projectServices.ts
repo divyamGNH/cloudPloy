@@ -1,6 +1,6 @@
 import * as projectRepository from "../repositories/projectRepo.js";
 import { db } from "../db/db.js";
-import { withTransaction } from "../db/query.js";
+import { withTransaction } from "@cloudploy/deployment-core/query";
 import { appError } from "../errors/appError.js";
 
 export async function createProject(userId: string, projectName: string) {

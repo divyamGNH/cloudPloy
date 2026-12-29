@@ -1,23 +1,13 @@
 import { RunTaskCommand } from "@aws-sdk/client-ecs";
-import { cfg } from "../../config/config.js";
-import { createECSClient } from "../../config/ecsClient.js";
-import { appError } from "../../errors/appError.js";
-import type { Service } from "../../types/db.js";
-import type { BuildConfig, EnvVar } from "../../types/serviceTypes.js";
+import { cfg } from "./config.js";
+import { createECSClient } from "./ecsClient.js";
+import type { Service } from "@cloudploy/deployment-core/db-types";
+import type { BuildConfig, EnvVar } from "@cloudploy/deployment-core/build-types";
 
 const staticBuilderContainer = "Main";
 
 export function builderRegion(kind: Service["type"]) {
   return kind === "static_site" ? cfg.staticBuilder.region : cfg.webBuilder.region;
-}
-
-export function ensureBuilderAvailable(kind: Service["type"]) {
-  const builder = cfg.webBuilder;
-  if (kind === "web_service" && (!builder.buildkitHost || !builder.cluster || !builder.taskDefinition ||
-      !builder.subnetId || !builder.securityGroupId || !builder.imageRepository ||
-      !cfg.webRuntime.securityGroupId || !cfg.webRuntime.executionRoleArn || !cfg.webRuntime.logGroup)) {
-    throw appError("BUILDER_UNAVAILABLE");
-  }
 }
 
 export async function startBuilderTask(
@@ -55,7 +45,7 @@ export async function startBuilderTask(
       environment: Object.entries(environment).flatMap(([name, value]) => value === undefined ? [] : [{ name, value }]),
     }],
   };
-  if (JSON.stringify(overrides).length > 8192) throw appError("INVALID_REQUEST");
+  if (JSON.stringify(overrides).length > 8192) throw new Error("Build settings exceed the ECS override limit");
 
   return createECSClient(builder.region).send(new RunTaskCommand({
     cluster: builder.cluster,
