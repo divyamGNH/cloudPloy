@@ -16,6 +16,9 @@ interface WebServiceStackProps extends cdk.StackProps {
 }
 
 export class WebServiceStack extends cdk.Stack {
+  readonly builderLogs: logs.ILogGroup;
+  readonly runtimeLogs: logs.ILogGroup;
+
   constructor(scope: Construct, id: string, props: WebServiceStackProps) {
     super(scope, id, props);
 
@@ -60,6 +63,8 @@ export class WebServiceStack extends cdk.Stack {
     // Keep build output and running app logs in separate CloudWatch groups.
     const buildLogs = new logs.LogGroup(this, "WebBuilderLogs", { retention: logs.RetentionDays.ONE_WEEK });
     const runtimeLogs = new logs.LogGroup(this, "WebRuntimeLogs", { retention: logs.RetentionDays.ONE_WEEK });
+    this.builderLogs = buildLogs;
+    this.runtimeLogs = runtimeLogs;
 
     // The API starts this Fargate worker to prepare a build and send it to BuildKit.
     const task = new ecs.FargateTaskDefinition(this, "WebBuilderTask", { cpu: 1024, memoryLimitMiB: 2048 });

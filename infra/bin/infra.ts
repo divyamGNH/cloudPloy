@@ -1,7 +1,10 @@
 #!/usr/bin/env node
 import * as cdk from 'aws-cdk-lib/core';
+import type { ILogGroup } from 'aws-cdk-lib/aws-logs';
+import { DemoLogBrokersStack } from '../lib/demo-log-brokers-stack';
 import { DeploymentQueueStack } from '../lib/deployment-queue-stack';
 import { InfraStack } from '../lib/infra-stack';
+import { LogForwarderStack } from '../lib/log-forwarder-stack';
 import { WebRuntimeAlbStack } from '../lib/web-runtime-alb-stack';
 import { WebServiceStack } from '../lib/web-service-stack';
 
@@ -30,10 +33,24 @@ const staticStack = new InfraStack(app, 'InfraStack', {
 
 // Add the web stack only when an allowed IPv4 range is passed to CDK.
 const ingressCidr = app.node.tryGetContext('webRuntimeIngressCidr') as string | undefined;
+const logGroups: Record<string, ILogGroup> = { StaticBuilder: staticStack.builderLogs };
 if (ingressCidr) {
-  new WebServiceStack(app, 'WebServiceStack', {
+  const webStack = new WebServiceStack(app, 'WebServiceStack', {
     vpc: staticStack.vpc,
     ingressCidr,
     runtimePort: Number(app.node.tryGetContext('webRuntimePort') ?? 8080),
   });
+  logGroups.WebBuilder = webStack.builderLogs;
+  logGroups.WebRuntime = webStack.runtimeLogs;
 }
+
+const demoBrokers = String(app.node.tryGetContext('enableDemoLogBrokers')) === 'true'
+  ? new DemoLogBrokersStack(app, 'DemoLogBrokersStack', { vpc: staticStack.vpc })
+  : undefined;
+const brokerSecretName = app.node.tryGetContext('logForwarderBrokerSecretName') as string | undefined;
+new LogForwarderStack(app, 'LogForwarderStack', {
+  vpc: staticStack.vpc,
+  logGroups,
+  demoBrokers,
+  brokerSecretName,
+});

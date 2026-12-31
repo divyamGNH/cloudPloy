@@ -9,6 +9,7 @@ import * as logs from "aws-cdk-lib/aws-logs";
 export class InfraStack extends cdk.Stack {
   // Expose this network so the web stack can share it.
   readonly vpc: ec2.IVpc;
+  readonly builderLogs: logs.ILogGroup;
 
   constructor(scope: Construct, id: string, props?: cdk.StackProps) {
     super(scope, id, props);
@@ -65,6 +66,7 @@ export class InfraStack extends cdk.Stack {
     const builderLogs = new logs.LogGroup(this, "StaticBuilderLogs", {
       retention: logs.RetentionDays.ONE_WEEK,
     });
+    this.builderLogs = builderLogs;
 
     staticBuilderTask.addContainer("Main", {
       image: ecs.ContainerImage.fromEcrRepository(
