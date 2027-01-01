@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log"
 	"os"
@@ -14,6 +15,7 @@ import (
 	"github.com/goccy/go-json"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/joho/godotenv"
 	"github.com/twmb/franz-go/pkg/kgo"
 )
 
@@ -173,6 +175,13 @@ func run(ctx context.Context, cfg Config) error {
 }
 
 func main() {
+	log.Printf("Log consumer has started (topic=deployment-logs group=cloudploy-log-ingestor)")
+
+	// Load the env for go.
+	if err := godotenv.Load(); err != nil && !errors.Is(err, os.ErrNotExist) {
+		log.Fatalf("load .env: %v", err)
+	}
+
 	cfg, err := getConfig()
 	if err != nil {
 		log.Fatal(err)

@@ -9,11 +9,12 @@ import authRouter from "./routes/authRoutes.js";
 import projectRouter from "./routes/projectRoutes.js";
 import serviceRouter from "./routes/serviceRoutes.js";
 import { getDeploymentDetails, getStaticDeploymentStatus } from "./controllers/deploymentController.js";
-import { getDeploymentLogs } from "./controllers/deploymentLogsController.js";
+import { getDeploymentLogs, streamDeploymentLogs } from "./controllers/deploymentLogsController.js";
 import { githubPush } from "./controllers/githubPushController.js";
 import { startGithubPushWorker } from "./jobs/githubPushWorker.js";
 import { requireAuth } from "./middlewares/auth.js"
 import { errorHandler, notFoundHandler } from "./middlewares/errorHandler.js";
+import { createLogSubscriber } from "./infra/redis/logSubscriber.js";
 
 const app = express();
 
@@ -34,6 +35,8 @@ app.use("/service", requireAuth, serviceRouter);
 app.get("/deploymentStatus", requireAuth, getStaticDeploymentStatus);
 app.get("/deployments/:deploymentId", requireAuth, getDeploymentDetails);
 app.get("/deployments/:deploymentId/logs", requireAuth, getDeploymentLogs);
+const logSubscriber = cfg.redisUrl ? await createLogSubscriber(cfg.redisUrl) : undefined;
+app.get("/deployments/:deploymentId/logs/stream", requireAuth, streamDeploymentLogs(logSubscriber));
 
 // Older static builders still call this endpoint. Status comes from ECS instead.
 app.post("/deploymentComplete", (_req, res) => res.sendStatus(204));

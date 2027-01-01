@@ -5,7 +5,7 @@ import { appError } from "../errors/appError.js";
 import { getSavedBuildConfig } from "@cloudploy/deployment-core/buildSettings";
 import { webBuilderAvailable } from "@cloudploy/deployment-core/config";
 import { cfg } from "../config/config.js";
-import { resolveCommit } from "../infrastructure/git/githubRepository.js";
+import { resolveCommit } from "../infra/git/githubRepository.js";
 import { createProject, getProjectByName, getProjectFromProjectId, lockOwnedProject, lockQuickDeploymentScope } from "../repositories/projectRepo.js";
 import { getServiceByProjectAndName, lockOwnedService, updateDeploymentUrl } from "../repositories/serviceRepo.js";
 import { createEnvironmentVariables, deleteAllEnvironmentVariables } from "@cloudploy/deployment-core/environmentVariablesRepo";

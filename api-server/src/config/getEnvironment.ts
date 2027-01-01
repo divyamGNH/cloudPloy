@@ -29,6 +29,8 @@ export function getEnvironmentConfig(env: NodeJS.ProcessEnv) {
     const frontendOrigin = frontendUrl ? httpUrl("FRONTEND_URL", frontendUrl)?.origin ?? "" : "";
     const webhookSecret = optional("GITHUB_WEBHOOK_MASTER_SECRET");
     const webhookOrigin = optional("GITHUB_WEBHOOK_BASE_URL");
+    const clickhouseDsn = optional("CLICKHOUSE_DSN");
+    if (clickhouseDsn) httpUrl("CLICKHOUSE_DSN", clickhouseDsn);
     if (webhookSecret && webhookSecret.length < 32) errors.push("GITHUB_WEBHOOK_MASTER_SECRET must have at least 32 characters");
     if (webhookOrigin && httpUrl("GITHUB_WEBHOOK_BASE_URL", webhookOrigin)?.protocol !== "https:") {
         errors.push("GITHUB_WEBHOOK_BASE_URL must use HTTPS");
@@ -40,6 +42,8 @@ export function getEnvironmentConfig(env: NodeJS.ProcessEnv) {
             frontendOrigin,
         },
         ...readDeploymentConfig(env),
+        redisUrl: optional("REDIS_URL"),
+        clickhouseDsn,
         auth: {
             accessSecret: required("JWT_ACCESS_SECRET"),
             refreshSecret: required("JWT_REFRESH_SECRET"),

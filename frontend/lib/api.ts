@@ -1,4 +1,8 @@
 const origin = (process.env.NEXT_PUBLIC_BACKEND_URL || "http://localhost:5000").replace(/\/$/, "");
+export function openEventStream(path: string) {
+  return new EventSource(`${origin}${path}`, { withCredentials: true });
+}
+
 let refreshing: Promise<boolean> | undefined;
 
 function refreshSession() {
